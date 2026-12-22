@@ -26,7 +26,7 @@ async function api(pfad, opt = {}, roh = false, wurzel = API) {
 
 function melden(text, fehler = false) {
   const m = $('#meldung');
-  m.hidden = !text; m.textContent = text || ''; m.className = fehler ? 'fehler' : '';
+  m.hidden = !text; m.textContent = text || ''; m.className = fehler ? 'fehler' : wartetAuf || /\.\.\.$|…$/.test(text) ? 'laden' : '';
 }
 
 // ------------------------------------------------------------------ Daten
@@ -147,7 +147,7 @@ async function auftrag(pfad, felder = {}, foto = null) {
   const id = Date.now() + '-' + zufall;
   wartetAuf = {id, seit: Date.now()};
   main.classList.add('wartet');
-  melden('Wird uebermittelt ...');
+  melden('Wird übermittelt ...');
   try {
     if (foto) await ablegen(id + '.foto', foto);
     await ablegen(id + '.json', new Blob([JSON.stringify({pfad, felder, ...(foto ? {foto_name: foto.name} : {})})]));
@@ -169,7 +169,7 @@ function antwortPruefen() {
     if (a.ziel && '#' + a.ziel !== location.hash) { location.hash = a.ziel; return true; }
   } else if (wartetAuf && Date.now() - wartetAuf.seit > 6 * 60000) {
     wartetAuf = null; main.classList.remove('wartet');
-    melden('Dauert ungewoehnlich lange. Der Klick ist gespeichert und wird beim naechsten Lauf erledigt.', true);
+    melden('Dauert ungewöhnlich lange. Der Klick ist gespeichert und wird beim nächsten Lauf erledigt.', true);
   }
   return false;
 }
@@ -182,7 +182,7 @@ async function verbinden(dienst) {
   const pruef = b64url(crypto.getRandomValues(new Uint8Array(48)));
   sessionStorage.setItem('verbinden', JSON.stringify({dienst, state, pruef}));
   if (dienst === 'higgsfield') {
-    if (!stand.higgsfield_client) return melden('Higgsfield ist gerade nicht erreichbar. Bitte spaeter nochmal.', true);
+    if (!stand.higgsfield_client) return melden('Higgsfield ist gerade nicht erreichbar. Bitte später nochmal.', true);
     location.href = 'https://mcp.higgsfield.ai/oauth2/authorize?' + new URLSearchParams({
       response_type: 'code', client_id: stand.higgsfield_client, redirect_uri: HIER, state,
       scope: 'openid email offline_access', code_challenge: b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pruef))),
@@ -239,32 +239,32 @@ async function zugangLesen() {   // null = noch kein Passwort gesetzt
 function merken(key, zeit) { localStorage.setItem('iris', key); localStorage.setItem('iriszeit', zeit); }
 function vergessen() { localStorage.removeItem('iris'); localStorage.removeItem('iriszeit'); }
 
-const karte = innen => { gezeigt = ''; rennen++; main.classList.remove('wartet'); main.innerHTML = `<div class="card" style="max-width:460px">${innen}</div>`; };
-const passwortfeld = (name, text, art) => `<label>${text}</label><input type="password" name="${name}" autocomplete="${art}" required>`;
+const karte = innen => { gezeigt = ''; rennen++; main.classList.remove('wartet'); main.innerHTML = `<div class="card tor">${innen}</div>`; };
+const passwortfeld = (name, text, art) => `<div class="feld"><label for="${name}">${text}</label><input type="password" id="${name}" name="${name}" autocomplete="${art}" required></div>`;
 
 async function login(fehler = '') {
   $('#ab').hidden = $('#pw').hidden = true; melden(fehler, !!fehler);
   let z;
   try { z = await zugangLesen(); } catch (e) { karte('<h2>Anmelden</h2>'); return melden(e.message, true); }
   if (!z) return einrichten(true);
-  karte(`<h2>Anmelden</h2><form id="login">${passwortfeld('passwort', 'Passwort', 'current-password')}
-<p class="mut">Nur einmal noetig, dieser Browser merkt es sich.</p><button type="submit">Anmelden</button></form>
-<p class="mut" style="margin-top:18px"><a href="#" id="neu">Zugang neu einrichten</a></p>`);
+  karte(`<h2>Willkommen</h2><p class="mut">Melde dich mit dem Team-Passwort an.</p><form id="login">${passwortfeld('passwort', 'Passwort', 'current-password')}
+<button class="voll" type="submit">Anmelden</button></form>
+<p class="mut">Nur einmal nötig, dieser Browser merkt es sich. <a href="#" id="neu">Zugang neu einrichten</a></p>`);
 }
 
 function einrichten(neu) {   // neu = mit GitHub-Schluessel, sonst nur Passwort wechseln
-  karte(`<h2>${neu ? 'Zugang einrichten' : 'Passwort aendern'}</h2><form id="zugang" data-neu="${neu ? 1 : ''}">
-${neu ? passwortfeld('key', 'GitHub-Schluessel (nur fuer die Einrichtung)', 'off') : passwortfeld('alt', 'Bisheriges Passwort', 'current-password')}
-${passwortfeld('p1', `Neues Passwort (mindestens ${MINDESTENS} Zeichen, am besten vier zufaellige Woerter)`, 'new-password')}
+  karte(`<h2>${neu ? 'Zugang einrichten' : 'Passwort ändern'}</h2><form id="zugang" data-neu="${neu ? 1 : ''}">
+${neu ? passwortfeld('key', 'GitHub-Schlüssel (nur für die Einrichtung)', 'off') : passwortfeld('alt', 'Bisheriges Passwort', 'current-password')}
+${passwortfeld('p1', `Neues Passwort (mindestens ${MINDESTENS} Zeichen, am besten vier zufällige Wörter)`, 'new-password')}
 ${passwortfeld('p2', 'Neues Passwort wiederholen', 'new-password')}
-<p class="mut">Das Passwort gilt fuer alle, die mit dem Programm arbeiten.</p><button type="submit">Speichern</button></form>`);
+<button class="voll" type="submit">Speichern</button></form><p class="mut">Das Passwort gilt für alle, die mit dem Programm arbeiten.</p>`);
 }
 
 async function zugangSpeichern(f) {
   const w = Object.fromEntries(new FormData(f)), knopf = $('button', f);
   if (w.p1.length < MINDESTENS) return melden(`Das Passwort braucht mindestens ${MINDESTENS} Zeichen.`, true);
   if (new Set(w.p1).size < 6) return melden('Das Passwort ist zu einfach.', true);
-  if (w.p1 !== w.p2) return melden('Die beiden Passwoerter sind nicht gleich.', true);
+  if (w.p1 !== w.p2) return melden('Die beiden Passwörter sind nicht gleich.', true);
   knopf.disabled = true; melden('Wird gespeichert ...');
   const vorher = [schluessel(), localStorage.getItem('iriszeit') || 0];
   try {
@@ -275,12 +275,12 @@ async function zugangSpeichern(f) {
     const alt = await api('', {}, false, ziel).catch(e => { if (e.code === 404) return {}; throw e; });
     await api('', {method: 'PUT', body: JSON.stringify({message: 'Zugang', content: btoa(JSON.stringify(z)), ...(alt.sha ? {sha: alt.sha} : {})})}, false, ziel);
     await start();
-    melden('Passwort gespeichert. In etwa zwei Minuten koennen sich alle damit anmelden.');
+    melden('Passwort gespeichert. In etwa zwei Minuten können sich alle damit anmelden.');
   } catch (e) {
     vorher[0] ? merken(...vorher) : vergessen();
     knopf.disabled = false;
-    melden(e instanceof Abgemeldet ? 'GitHub kennt diesen Schluessel nicht.'
-      : e.code === 403 || e.code === 404 ? 'Dem Schluessel fehlen Rechte. Er braucht beide Repositories mit Contents und Actions auf "Read and write".' : e.message, true);
+    melden(e instanceof Abgemeldet ? 'GitHub kennt diesen Schlüssel nicht.'
+      : e.code === 403 || e.code === 404 ? 'Dem Schlüssel fehlen Rechte. Er braucht beide Repositories mit Contents und Actions auf "Read and write".' : e.message, true);
   }
 }
 
@@ -289,7 +289,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   if (f.id === 'login') {
-    const knopf = $('button', f); knopf.disabled = true; melden('Wird geprueft ...');
+    const knopf = $('button', f); knopf.disabled = true; melden('Wird geprüft ...');
     try {
       const z = await zugangLesen();
       merken(await auspacken(z, $('input', f).value), z.zeit);
@@ -322,17 +322,22 @@ document.addEventListener('click', async e => {
   if (z) location.hash = z.dataset.ziel;
 });
 
+$('#meldung').addEventListener('click', () => { if (!wartetAuf) melden(''); });
 main.addEventListener('input', () => { geaendert = true; });
 main.addEventListener('change', e => {
-  const v = $('#vor');
-  if (v && e.target.name === 'foto' && e.target.files[0]) { v.src = URL.createObjectURL(e.target.files[0]); v.style.display = 'block'; }
+  const f = e.target.name === 'foto' && e.target.files[0];
+  if (!f) return;
+  const w = e.target.parentElement, v = $('img', w);
+  $('small', w).textContent = f.name;
+  v.onload = () => { v.style.display = 'block'; }; v.onerror = () => { v.style.display = 'none'; };   // HEIC zeigt nicht jeder Browser
+  v.src = URL.createObjectURL(f);
 });
 addEventListener('hashchange', () => { if (schluessel()) { if (!wartetAuf) melden(''); zeigen().catch(stoerung); } });
 $('#ab').addEventListener('click', () => { vergessen(); location.href = HIER; });
 $('#pw').addEventListener('click', () => { melden(''); einrichten(false); geaendert = true; });
 
 function stoerung(e) {
-  if (e instanceof Abgemeldet || e.code === 404) { vergessen(); login('Der GitHub-Schluessel ist abgelaufen. Der Zugang muss neu eingerichtet werden.'); }
+  if (e instanceof Abgemeldet || e.code === 404) { vergessen(); login('Der GitHub-Schlüssel ist abgelaufen. Der Zugang muss neu eingerichtet werden.'); }
   else if (e.code === 403) melden('GitHub nimmt gerade keine Anfragen an. Die Seite versucht es weiter.', true);
 }
 
@@ -349,7 +354,7 @@ async function takt() {
 async function start() {
   if (schluessel()) {   // Passwort inzwischen geaendert: neu anmelden
     const z = await zugangLesen().catch(() => null);
-    if (z && z.zeit > Number(localStorage.getItem('iriszeit') || 0)) { vergessen(); return login('Das Passwort wurde geaendert. Bitte neu anmelden.'); }
+    if (z && z.zeit > Number(localStorage.getItem('iriszeit') || 0)) { vergessen(); return login('Das Passwort wurde geändert. Bitte neu anmelden.'); }
   }
   if (!schluessel()) return login();
   try {

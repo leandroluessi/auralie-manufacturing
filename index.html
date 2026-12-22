@@ -1,20 +1,23 @@
 <!doctype html>
-<html lang="de">
+<html lang="de-CH">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: https://api.openverse.org https://upload.wikimedia.org https://*.staticflickr.com; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#f5eee4">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: https://api.openverse.org https://upload.wikimedia.org https://*.staticflickr.com; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
 <title>Auralie</title>
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="schrift/cormorant.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
-<header><a href="#/"><h1>Auralie &middot; Iris-Faelle</h1></a>
-<button id="pw" class="btn hell" style="margin-left:auto" hidden>Passwort aendern</button>
-<button id="ab" class="btn hell" hidden>Abmelden</button></header>
-<div id="meldung" hidden></div>
-<main id="main"></main>
+<header><a class="marke" href="#/"><img src="logo.png" alt="Auralie" width="149" height="38"><span>Manufaktur</span></a>
+<button id="pw" class="btn still" hidden>Passwort ändern</button>
+<button id="ab" class="btn still" hidden>Abmelden</button></header>
+<main id="main"><div class="laedt" role="status" aria-label="Lädt"></div></main>
+<div id="meldung" role="status" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
