@@ -26,6 +26,7 @@ async function api(pfad, opt = {}, roh = false, wurzel = API) {
 
 function melden(text, fehler = false) {
   const m = $('#meldung');
+  if (fehler || (!wartetAuf && !/\.\.\.$/.test(text))) $$('.dreht').forEach(x => x.classList.remove('dreht'));
   m.hidden = !text; m.textContent = text || ''; m.className = fehler ? 'fehler' : wartetAuf || /\.\.\.$|…$/.test(text) ? 'laden' : '';
 }
 
@@ -60,6 +61,8 @@ function seitenpfad() {
   const [, art, nr] = weg.split('/');
   const ordner = nr && (stand.faelle || {})[nr];
   if (ordner && (art === 'fall' || art === 'suche')) return `seiten/${art}/${ordner}.html`;
+  const b = art === 'bestellung' && (stand.bestellungen || {})[nr];
+  if (b) return `seiten/${b}.html`;
   const f = new URLSearchParams(frage).get('filter');
   return `seiten/liste-${['offen', 'abgeschlossen', 'alle'].includes(f) ? f : 'offen'}.html`;
 }
@@ -68,12 +71,16 @@ async function zeigen(immer = false) {
   const pfad = seitenpfad(), sha = baum[pfad], lauf = ++rennen;
   if (!sha) { main.innerHTML = '<div class="card">Noch keine Daten. Der erste Lauf fehlt noch.</div>'; gezeigt = ''; return; }
   if (!immer && gezeigt === pfad + sha) return;
-  const text = await (await api('/git/blobs/' + sha, {}, true)).text();
+  if (!gezeigt.startsWith(pfad)) document.body.classList.add('laedt-seite');
+  let text;
+  try { text = await (await api('/git/blobs/' + sha, {}, true)).text(); }
+  finally { if (lauf === rennen) document.body.classList.remove('laedt-seite'); }
   if (lauf !== rennen) return;
   const dok = new DOMParser().parseFromString(text, 'text/html');
   const neu = dok.querySelector('main');
   verdrahten(neu);
   const oben = gezeigt.startsWith(pfad) ? scrollY : 0;
+  main.classList.toggle('neu', !gezeigt.startsWith(pfad));   // nur eine andere Seite blendet ein, nicht jede Aktualisierung
   main.replaceChildren(...document.importNode(neu, true).childNodes);
   document.title = dok.title;
   gezeigt = pfad + sha; geaendert = false;
@@ -120,8 +127,10 @@ function helligkeit() {
   };
   r.addEventListener('input', () => { geaendert = r.value !== start; malen(); });
   leer.addEventListener('click', () => { r.value = 100; geaendert = r.value !== start; malen(); });
-  $('#hellspeichern').addEventListener('click', () =>
-    auftrag(location.hash.slice(1).split('?')[0] + '/helligkeit', {wert: r.value / 100}));
+  $('#hellspeichern').addEventListener('click', e => {
+    e.currentTarget.classList.add('dreht');
+    auftrag(location.hash.slice(1).split('?')[0] + '/helligkeit', {wert: r.value / 100});
+  });
 }
 
 // ------------------------------------------------------------------ Auftraege
@@ -140,9 +149,11 @@ async function ablegen(name, blob) {
   }
 }
 
-async function auftrag(pfad, felder = {}, foto = null) {
+async function auftrag(pfad, felder = {}, foto = null, fotos = []) {
   if (wartetAuf) return;
-  if (foto && foto.size > 25e6) return melden('Das Foto ist zu gross (maximal 25 MB).', true);
+  const gross = [foto, ...fotos].find(x => x && x.size > 25e6);
+  if (gross) return melden(`Das Bild ${gross.name} ist zu gross (maximal 25 MB).`, true);
+  if (fotos.length > 20) return melden('Bitte höchstens 20 Bilder auf einmal.', true);
   const zufall = [...crypto.getRandomValues(new Uint8Array(8))].map(b => (b % 36).toString(36)).join('');
   const id = Date.now() + '-' + zufall;
   wartetAuf = {id, seit: Date.now()};
@@ -150,7 +161,11 @@ async function auftrag(pfad, felder = {}, foto = null) {
   melden('Wird übermittelt ...');
   try {
     if (foto) await ablegen(id + '.foto', foto);
-    await ablegen(id + '.json', new Blob([JSON.stringify({pfad, felder, ...(foto ? {foto_name: foto.name} : {})})]));
+    for (const [i, x] of fotos.entries()) {   // nacheinander, sonst kommen sich die Ablagen in die Quere
+      if (fotos.length > 1) melden(`Bild ${i + 1} von ${fotos.length} wird übermittelt ...`);
+      await ablegen(`${id}.${i + 1}.foto`, x);
+    }
+    await ablegen(id + '.json', new Blob([JSON.stringify({pfad, felder, ...(foto ? {foto_name: foto.name} : {}), ...(fotos.length ? {foto_namen: fotos.map(x => x.name)} : {})})]));
     await api('/actions/workflows/lauf.yml/dispatches', {method: 'POST', body: '{"ref":"main"}'});
     geaendert = false;
     melden('Gespeichert. Die Verarbeitung dauert etwa eine Minute ...');
@@ -288,6 +303,7 @@ async function zugangSpeichern(f) {
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
+  if (e.submitter) e.submitter.classList.add('dreht');
   if (f.id === 'login') {
     const knopf = $('button', f); knopf.disabled = true; melden('Wird geprüft ...');
     try {
@@ -300,9 +316,12 @@ document.addEventListener('submit', async e => {
   const pfad = f.getAttribute('action') || '';
   if (pfad === '/verbinden') return verbinden('higgsfield');
   if (pfad === '/drive/verbinden') return verbinden('drive');
-  const felder = {}; let foto = null;
-  for (const [k, v] of new FormData(f)) if (v instanceof File) { if (v.size) foto = v; } else felder[k] = v;
-  auftrag(pfad, felder, foto);
+  const felder = {}, fotos = []; let foto = null;
+  for (const [k, v] of new FormData(f)) {
+    if (!(v instanceof File)) felder[k] = v;
+    else if (v.size) { if (k === 'fotos') fotos.push(v); else foto = v; }
+  }
+  auftrag(pfad, felder, foto, fotos);
 });
 
 document.addEventListener('click', async e => {
@@ -310,14 +329,18 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('a[data-datei]');
   if (a) {
     e.preventDefault();
+    a.classList.add('laedt-bild');
     const fenster = a.hasAttribute('download') ? null : open('', '_blank');
     try {
       const url = await bild(...dateipfad(a.dataset.datei));
       if (fenster) return void (fenster.location = url);
       const l = document.createElement('a'); l.href = url; l.download = a.getAttribute('download'); l.click();
     } catch { if (fenster) fenster.close(); melden('Das Bild konnte nicht geladen werden.', true); }
+    finally { a.classList.remove('laedt-bild'); }
     return;
   }
+  const w = e.target.closest('main a[href^="#/"]');
+  if (w && w.getAttribute('href') !== location.hash) w.classList.add('klick');
   const z = e.target.closest('[data-ziel]');
   if (z) location.hash = z.dataset.ziel;
 });
@@ -325,10 +348,10 @@ document.addEventListener('click', async e => {
 $('#meldung').addEventListener('click', () => { if (!wartetAuf) melden(''); });
 main.addEventListener('input', () => { geaendert = true; });
 main.addEventListener('change', e => {
-  const f = e.target.name === 'foto' && e.target.files[0];
+  const f = /^fotos?$/.test(e.target.name) && e.target.files[0];
   if (!f) return;
   const w = e.target.parentElement, v = $('img', w);
-  $('small', w).textContent = f.name;
+  $('small', w).textContent = e.target.files.length > 1 ? e.target.files.length + ' Bilder gewählt' : f.name;
   v.onload = () => { v.style.display = 'block'; }; v.onerror = () => { v.style.display = 'none'; };   // HEIC zeigt nicht jeder Browser
   v.src = URL.createObjectURL(f);
 });

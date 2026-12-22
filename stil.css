@@ -3,7 +3,7 @@
 :root{--bg:#f5eee4;--karte:#fffdf9;--sand:#efe6d8;--ink:#1f1a16;--mut:#6b6155;--linie:#e2d7c6;--gold:#80601f;--gold2:#b98a3c;
 --rot:#8c2f22;--rot-bg:#faeae5;--gruen:#3d6240;--gruen-bg:#e8efe2;--gelb:#7a5410;--gelb-bg:#f8ebce;--blau:#3b5673;--blau-bg:#e6ecf1;
 --serif:Cormorant,"Cormorant Garamond",Georgia,serif;--schatten:0 1px 2px rgba(60,42,20,.04),0 10px 30px -18px rgba(60,42,20,.22)}
-*{box-sizing:border-box}[hidden]{display:none!important}
+*{box-sizing:border-box;font-variant-numeric:lining-nums}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.55 Manrope,system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-underline-offset:3px}p{margin:0 0 12px}p:last-child{margin-bottom:0}img{display:block}
@@ -68,6 +68,16 @@ textarea{resize:vertical}.feld{margin-bottom:16px}
 .b-bereit{background:var(--gelb-bg);color:var(--gelb)}.b-abgeschlossen{background:var(--gruen-bg);color:var(--gruen)}
 .b-in_bearbeitung::before,.stufen .jetzt span{animation:puls 1.6s ease-in-out infinite}@keyframes puls{50%{opacity:.35}}
 
+/* Bilder eines Falls */
+.bilder>.reihe{justify-content:space-between;margin-bottom:6px}.bilder h2,.abschnitt{font-size:27px}.abschnitt{margin:34px 0 18px}
+.bilder .achtung{color:var(--rot)}.wahl{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.wahl a{display:flex;align-items:center;gap:14px;padding:10px 18px 10px 10px;border:1px solid var(--linie);border-radius:18px;text-decoration:none;background:#fff}
+.wahl a:hover{border-color:var(--gold2)}.wahl .an{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}.wahl .auge{width:58px;height:58px}
+.wahl b{display:block;margin-bottom:4px}.wahl .badge{padding:2px 10px;font-size:12px}
+.mehr>summary{list-style:none;width:max-content}.mehr>summary::-webkit-details-marker{display:none}
+.ergaenzen{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:760px;margin-top:18px}.ergaenzen .foto{height:100%}
+.haken{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}.haken input{width:18px;height:18px;accent-color:var(--gold)}
+
 /* Verbindungen */
 .verb{padding:14px 0;border-top:1px solid var(--linie)}.card>h2+.verb{border:0;padding-top:0}.verb:last-child{padding-bottom:0}
 .verb .reihe{justify-content:space-between;flex-wrap:nowrap}.verb b{display:flex;align-items:center;gap:9px}
@@ -109,9 +119,21 @@ details summary{cursor:pointer;color:var(--mut)}details summary h2{display:inlin
 #meldung.laden::before,.laedt::before{content:"";flex:none;width:17px;height:17px;border:2px solid rgba(255,255,255,.3);border-top-color:#e4bd74;border-radius:50%;animation:dreh .8s linear infinite}
 .laedt{display:grid;place-items:center;padding:22vh 0}.laedt::before{width:30px;height:30px;border-color:#dccdb5;border-top-color:var(--gold)}@keyframes dreh{to{transform:rotate(1turn)}}
 main.wartet button{opacity:.45;pointer-events:none}
+.dreht,main.wartet .dreht{opacity:1!important;pointer-events:none}
+.dreht::before{content:"";flex:none;width:15px;height:15px;margin-right:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:dreh .7s linear infinite}
+#balken{position:fixed;z-index:10;inset:0 0 auto;height:3px;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}
+.laedt-seite #balken,body:has(main.wartet) #balken{opacity:1}
+#balken::before{content:"";position:absolute;inset:0;width:40%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold2),var(--gold));animation:balken 1.1s ease-in-out infinite}
+@keyframes balken{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+main.neu>*{animation:rein .28s ease-out both}@keyframes rein{from{opacity:0;transform:translateY(8px)}}
+button:active,.btn:active,.wahl a:active,.fall:active{transform:scale(.985)}
+.fall.klick{background:#f8f1e5}.fall.klick::after{width:16px;height:16px;border:2px solid var(--gold);border-right-color:transparent;border-radius:50%;animation:dreh .7s linear infinite}
+.wahl .klick .auge,.laedt-bild{animation:puls .8s ease-in-out infinite}
+img[data-src]:not([src]){background:linear-gradient(100deg,#efe6d8 30%,#fbf6ec 50%,#efe6d8 70%);background-size:220% 100%;animation:schimmer 1.3s linear infinite}
+@keyframes schimmer{from{background-position:180% 0}to{background-position:-40% 0}}
 
 @media(max-width:980px){.zwei{grid-template-columns:minmax(0,1fr)}.final{grid-template-columns:minmax(0,1fr);gap:24px}}
 @media(max-width:640px){header .btn{white-space:nowrap;font-size:12px}header{padding:16px 18px 0}header a.marke img{height:30px}header a.marke span{display:none}main{padding:28px 18px 110px}.card{padding:20px;border-radius:18px}.faelle{padding:6px}
 .fall{grid-template-columns:58px minmax(0,1fr) 10px;gap:14px;padding:12px}.fall .auge{width:58px;height:58px;grid-row:span 2}.fall .badge{grid-column:2;justify-self:start}.fall::after{grid-column:3;grid-row:1/3}
-.kopf .auge{width:72px;height:72px}.tabs{display:flex;width:100%}.tabs a{flex:1;justify-content:center;padding:4px 6px}.ersatz{grid-template-columns:minmax(0,1fr)}.tor{padding:26px}.btn.still{padding:5px 8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:3s!important;transition:none!important}}
+.kopf .auge{width:72px;height:72px}.tabs{display:flex;width:100%}.tabs a{flex:1;justify-content:center;padding:4px 6px}.ersatz,.ergaenzen{grid-template-columns:minmax(0,1fr)}.wahl a{flex:1 1 100%}.tor{padding:26px}.btn.still{padding:5px 8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:3s!important;transition:none!important}main.neu>*{animation:none}}
