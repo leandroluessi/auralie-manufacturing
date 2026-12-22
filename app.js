@@ -4,7 +4,8 @@
    im Zweig "auftraege" und startet einen Lauf. */
 const REPO = 'leandroluessi/auralie-iris';
 const LOKAL = location.hostname === '127.0.0.1';
-const API = (LOKAL ? location.origin + '/api' : 'https://api.github.com') + '/repos/' + REPO;
+const WURZEL = (LOKAL ? location.origin + '/api' : 'https://api.github.com') + '/repos/';
+const API = WURZEL + REPO, OEFFENTLICH = WURZEL + 'leandroluessi/auralie-manufacturing';
 const HIER = location.origin + location.pathname;
 const $ = (s, w = document) => w.querySelector(s), $$ = (s, w = document) => [...w.querySelectorAll(s)];
 const main = $('#main');
@@ -13,8 +14,8 @@ let baum = {}, stand = {}, gezeigt = '', geaendert = false, wartetAuf = null, bi
 const schluessel = () => localStorage.getItem('iris') || '';
 class Abgemeldet extends Error {}
 
-async function api(pfad, opt = {}, roh = false) {
-  const r = await fetch(API + pfad, {
+async function api(pfad, opt = {}, roh = false, wurzel = API) {
+  const r = await fetch(wurzel + pfad, {
     cache: 'no-store', ...opt,
     headers: {Authorization: 'Bearer ' + schluessel(), 'X-GitHub-Api-Version': '2022-11-28',
               Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}});
@@ -155,7 +156,7 @@ async function auftrag(pfad, felder = {}, foto = null) {
     melden('Gespeichert. Die Verarbeitung dauert etwa eine Minute ...');
   } catch (e) {
     wartetAuf = null; main.classList.remove('wartet');
-    if (e instanceof Abgemeldet) return login('Der Zugangsschluessel ist abgelaufen oder ungueltig.');
+    if (e instanceof Abgemeldet) return stoerung(e);
     melden('Hat nicht geklappt (' + e.message + '). Bitte nochmal versuchen.', true);
   }
 }
@@ -203,11 +204,84 @@ async function rueckkehr() {   // zurueck von Higgsfield oder Google
   await auftrag(`/${v.dienst}/code`, {code: p.get('code'), pruef: v.pruef});
 }
 
-function login(fehler = '') {
-  gezeigt = ''; rennen++; $('#ab').hidden = true; melden(fehler, !!fehler);
-  main.innerHTML = `<div class="card" style="max-width:420px"><h2>Anmelden</h2><form id="login"><label>Zugangsschluessel</label>
-<input type="password" autocomplete="current-password" required><p class="mut">Nur einmal noetig, dieser Browser merkt ihn sich.</p>
-<button type="submit">Anmelden</button></form></div>`;
+// ------------------------------------------------------------------ Passwort
+/* zugang.json liegt oeffentlich und enthaelt den GitHub-Schluessel, verschluesselt mit dem Team-Passwort
+   (PBKDF2, AES-GCM). Darum muss das Passwort lang sein. */
+const RUNDEN = 1000000, MINDESTENS = 14;
+const vonB64 = t => Uint8Array.from(atob(t), z => z.charCodeAt(0)), zuB64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+
+async function geheimschluessel(passwort, salz, runden) {
+  const roh = await crypto.subtle.importKey('raw', new TextEncoder().encode(passwort.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt: salz, iterations: runden}, roh,
+    {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+}
+
+async function einpacken(key, passwort) {
+  const salz = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const daten = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await geheimschluessel(passwort, salz, RUNDEN), new TextEncoder().encode(key));
+  return {zeit: Date.now(), runden: RUNDEN, salz: zuB64(salz), iv: zuB64(iv), daten: zuB64(daten)};
+}
+
+async function auspacken(z, passwort) {
+  try {
+    return new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(z.iv)},
+      await geheimschluessel(passwort, vonB64(z.salz), z.runden), vonB64(z.daten)));
+  } catch { throw new Error('Das Passwort stimmt nicht.'); }
+}
+
+async function zugangLesen() {   // null = noch kein Passwort gesetzt
+  const r = await fetch('zugang.json?' + Date.now(), {cache: 'no-store'});
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('Die Seite ist gerade nicht erreichbar. Bitte neu laden.');
+  return r.json();
+}
+
+function merken(key, zeit) { localStorage.setItem('iris', key); localStorage.setItem('iriszeit', zeit); }
+function vergessen() { localStorage.removeItem('iris'); localStorage.removeItem('iriszeit'); }
+
+const karte = innen => { gezeigt = ''; rennen++; main.classList.remove('wartet'); main.innerHTML = `<div class="card" style="max-width:460px">${innen}</div>`; };
+const passwortfeld = (name, text, art) => `<label>${text}</label><input type="password" name="${name}" autocomplete="${art}" required>`;
+
+async function login(fehler = '') {
+  $('#ab').hidden = $('#pw').hidden = true; melden(fehler, !!fehler);
+  let z;
+  try { z = await zugangLesen(); } catch (e) { karte('<h2>Anmelden</h2>'); return melden(e.message, true); }
+  if (!z) return einrichten(true);
+  karte(`<h2>Anmelden</h2><form id="login">${passwortfeld('passwort', 'Passwort', 'current-password')}
+<p class="mut">Nur einmal noetig, dieser Browser merkt es sich.</p><button type="submit">Anmelden</button></form>
+<p class="mut" style="margin-top:18px"><a href="#" id="neu">Zugang neu einrichten</a></p>`);
+}
+
+function einrichten(neu) {   // neu = mit GitHub-Schluessel, sonst nur Passwort wechseln
+  karte(`<h2>${neu ? 'Zugang einrichten' : 'Passwort aendern'}</h2><form id="zugang" data-neu="${neu ? 1 : ''}">
+${neu ? passwortfeld('key', 'GitHub-Schluessel (nur fuer die Einrichtung)', 'off') : passwortfeld('alt', 'Bisheriges Passwort', 'current-password')}
+${passwortfeld('p1', `Neues Passwort (mindestens ${MINDESTENS} Zeichen, am besten vier zufaellige Woerter)`, 'new-password')}
+${passwortfeld('p2', 'Neues Passwort wiederholen', 'new-password')}
+<p class="mut">Das Passwort gilt fuer alle, die mit dem Programm arbeiten.</p><button type="submit">Speichern</button></form>`);
+}
+
+async function zugangSpeichern(f) {
+  const w = Object.fromEntries(new FormData(f)), knopf = $('button', f);
+  if (w.p1.length < MINDESTENS) return melden(`Das Passwort braucht mindestens ${MINDESTENS} Zeichen.`, true);
+  if (new Set(w.p1).size < 6) return melden('Das Passwort ist zu einfach.', true);
+  if (w.p1 !== w.p2) return melden('Die beiden Passwoerter sind nicht gleich.', true);
+  knopf.disabled = true; melden('Wird gespeichert ...');
+  const vorher = [schluessel(), localStorage.getItem('iriszeit') || 0];
+  try {
+    const key = f.dataset.neu ? w.key.trim() : await auspacken(await zugangLesen(), w.alt);
+    const z = await einpacken(key, w.p1), ziel = OEFFENTLICH + '/contents/zugang.json';
+    merken(key, z.zeit);
+    await api('/actions/workflows/lauf.yml/dispatches', {method: 'POST', body: '{"ref":"main"}'});   // prueft die Rechte gleich mit
+    const alt = await api('', {}, false, ziel).catch(e => { if (e.code === 404) return {}; throw e; });
+    await api('', {method: 'PUT', body: JSON.stringify({message: 'Zugang', content: btoa(JSON.stringify(z)), ...(alt.sha ? {sha: alt.sha} : {})})}, false, ziel);
+    await start();
+    melden('Passwort gespeichert. In etwa zwei Minuten koennen sich alle damit anmelden.');
+  } catch (e) {
+    vorher[0] ? merken(...vorher) : vergessen();
+    knopf.disabled = false;
+    melden(e instanceof Abgemeldet ? 'GitHub kennt diesen Schluessel nicht.'
+      : e.code === 403 || e.code === 404 ? 'Dem Schluessel fehlen Rechte. Er braucht beide Repositories mit Contents und Actions auf "Read and write".' : e.message, true);
+  }
 }
 
 // ------------------------------------------------------------------ Bedienung
@@ -215,9 +289,14 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   if (f.id === 'login') {
-    localStorage.setItem('iris', $('input', f).value.trim());
-    return start();
+    const knopf = $('button', f); knopf.disabled = true; melden('Wird geprueft ...');
+    try {
+      const z = await zugangLesen();
+      merken(await auspacken(z, $('input', f).value), z.zeit);
+      return await start();
+    } catch (x) { knopf.disabled = false; return melden(x.message, true); }
   }
+  if (f.id === 'zugang') return zugangSpeichern(f);
   const pfad = f.getAttribute('action') || '';
   if (pfad === '/verbinden') return verbinden('higgsfield');
   if (pfad === '/drive/verbinden') return verbinden('drive');
@@ -227,6 +306,7 @@ document.addEventListener('submit', async e => {
 });
 
 document.addEventListener('click', async e => {
+  if (e.target.id === 'neu') { e.preventDefault(); melden(''); return einrichten(true); }
   const a = e.target.closest('a[data-datei]');
   if (a) {
     e.preventDefault();
@@ -248,10 +328,11 @@ main.addEventListener('change', e => {
   if (v && e.target.name === 'foto' && e.target.files[0]) { v.src = URL.createObjectURL(e.target.files[0]); v.style.display = 'block'; }
 });
 addEventListener('hashchange', () => { if (schluessel()) { if (!wartetAuf) melden(''); zeigen().catch(stoerung); } });
-$('#ab').addEventListener('click', () => { localStorage.removeItem('iris'); location.href = HIER; });
+$('#ab').addEventListener('click', () => { vergessen(); location.href = HIER; });
+$('#pw').addEventListener('click', () => { melden(''); einrichten(false); geaendert = true; });
 
 function stoerung(e) {
-  if (e instanceof Abgemeldet || e.code === 404) { localStorage.removeItem('iris'); login('Der Zugangsschluessel stimmt nicht oder ist abgelaufen.'); }
+  if (e instanceof Abgemeldet || e.code === 404) { vergessen(); login('Der GitHub-Schluessel ist abgelaufen. Der Zugang muss neu eingerichtet werden.'); }
   else if (e.code === 403) melden('GitHub nimmt gerade keine Anfragen an. Die Seite versucht es weiter.', true);
 }
 
@@ -266,9 +347,13 @@ async function takt() {
 }
 
 async function start() {
+  if (schluessel()) {   // Passwort inzwischen geaendert: neu anmelden
+    const z = await zugangLesen().catch(() => null);
+    if (z && z.zeit > Number(localStorage.getItem('iriszeit') || 0)) { vergessen(); return login('Das Passwort wurde geaendert. Bitte neu anmelden.'); }
+  }
   if (!schluessel()) return login();
   try {
-    await laden(); $('#ab').hidden = false; melden('');
+    await laden(); $('#ab').hidden = $('#pw').hidden = false; melden('');
     await rueckkehr(); await zeigen(true);
   } catch (e) {
     stoerung(e);
