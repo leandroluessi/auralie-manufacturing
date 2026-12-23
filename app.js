@@ -160,7 +160,31 @@ function endbildRegler() {
   $('#hellnull').addEventListener('click', () => malen(NULL));
 }
 
-function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeigt nur seine Haelfte
+function halbieren(w, werte) {   // beide Haelften in ein einziges Bild zeichnen: zwei Bilder uebereinander zeigen an der Naht je nach Bildschirm einen Strich
+  const l = $('.l', w), r = $('.r', w);
+  if (!l || !r || !l.naturalWidth || !r.naturalWidth) return;
+  let c = $('canvas', w);
+  if (!c) { c = document.createElement('canvas'); w.append(c); }
+  const b = c.width = l.naturalWidth, h = c.height = l.naturalHeight, naht = Math.round(b * 127 / 295), x = c.getContext('2d', {willReadFrequently: true});
+  x.drawImage(l, 0, 0);
+  x.drawImage(r, naht * r.naturalWidth / b, 0, (b - naht) * r.naturalWidth / b, r.naturalHeight, naht, 0, b - naht, h);
+  const [tl, tr] = [l, r].map(i => {   // je Farbe: alter Wert -> neuer Wert
+    const f = farbe(werte[i.dataset.nr]), da = farbe(zahlen(i.dataset.basis));
+    return f.every((y, k) => Math.abs(y / da[k] - 1) < .001) ? null : f.map((y, k) => Uint8ClampedArray.from({length: 256}, (_, v) => v * y / da[k]));
+  });
+  if (!tl && !tr) return;
+  const bild = x.getImageData(0, 0, b, h), d = bild.data, my = h * 113.5 / 236, radius = b * 69.7 / 295;
+  for (let y = Math.max(0, Math.ceil(my - radius)); y < Math.min(h, my + radius); y++) {
+    const breite = Math.sqrt(radius * radius - (y - my) ** 2);
+    for (let s = Math.ceil(naht - breite); s < naht + breite; s++) {
+      const m = s < naht ? tl : tr, i = 4 * (y * b + s);
+      if (m) { d[i] = m[0][d[i]]; d[i + 1] = m[1][d[i + 1]]; d[i + 2] = m[2][d[i + 2]]; }
+    }
+  }
+  x.putImageData(bild, 0, 0);
+}
+
+function teilen() {   // Geteilte Iris: links die eine, rechts die andere Haelfte
   const l = $('#tlinks'), r = $('#trechts'), k = $('#tspeichern'), ki = $('#tki');
   const fl = ARTEN.map(a => $('#tl' + a)), fr = ARTEN.map(a => $('#tr' + a));
   if (!l || !fl[0]) return;
@@ -169,7 +193,7 @@ function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeig
   const malen = start => {
     stellen(fl, werte[l.value]); stellen(fr, werte[r.value]);
     wahl.forEach(i => { i.className = i.dataset.nr === l.value ? 'l' : i.dataset.nr === r.value ? 'r' : ''; });
-    [...wahl, ...$$('.halb.fest img')].forEach(i => faerben(i, werte[i.dataset.nr]));
+    $$('.halb').forEach(w => halbieren(w, werte));
     vorher = [l.value, r.value];
     k.disabled = [l.value, r.value, werte[l.value], werte[r.value]].join('|') === k.dataset.da;
     if ($('#tdrive')) $('#tdrive').disabled = !k.disabled;   // erst speichern, dann nach Google Drive
@@ -182,6 +206,7 @@ function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeig
     felder.forEach(x => x.addEventListener('input', e => { e.stopPropagation(); werte[seite.value] = felder.map(y => +y.value); malen(); }));
   $('#ttauschen').addEventListener('click', () => { [l.value, r.value] = [r.value, l.value]; malen(); });
   $('#tnull').addEventListener('click', () => { werte[l.value] = NULL; werte[r.value] = NULL; malen(); });
+  $$('.halb img').forEach(i => i.addEventListener('load', () => $$('.halb').forEach(w => halbieren(w, werte))));
   malen(true);
 }
 // <<< Regler
