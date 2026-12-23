@@ -583,6 +583,7 @@ main.addEventListener('input', () => { geaendert = true; });
 main.addEventListener('change', e => {
   const f = /^fotos?$/.test(e.target.name) && e.target.files[0];
   if (!f) return;
+  if ('sofort' in e.target.dataset) return e.target.form.requestSubmit();   // Foto der Kette: gleich hochladen
   const w = e.target.parentElement, v = $('img', w);
   $('small', w).textContent = e.target.files.length > 1 ? e.target.files.length + ' Bilder gewählt' : f.name;
   v.onload = () => { v.style.display = 'block'; }; v.onerror = () => { v.style.display = 'none'; };   // HEIC zeigt nicht jeder Browser
