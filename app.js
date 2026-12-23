@@ -88,7 +88,7 @@ async function zeigen(immer = false) {
   gezeigt = pfad + sha; geaendert = false;
   scrollTo(0, oben);
   $$('img[data-src]').forEach(async i => { try { i.src = await bild(...dateipfad(i.dataset.src)); } catch { i.alt = 'Bild fehlt'; } });
-  helligkeit();
+  endbildRegler();
   teilen();
   const vor = new URLSearchParams(location.hash.split('?')[1]), feld = $('#bestellnummer');
   if (vor.get('creator') && feld) {   // von der Creator-Seite: neuer Fall mit der Nummer des Creators
@@ -116,54 +116,75 @@ function verdrahten(w) {   // Seite kommt fertig vom Lauf, hier nur Adressen umb
   });
 }
 
-function helligkeit() {
-  const r = $('#hell'), i = $('#endbild');
-  if (!r || !i) return;
-  const start = r.value, c = document.createElement('canvas'), leer = $('.hellzeile .btn.hell');
-  const malen = () => {
-    if (!i.naturalWidth) return;
-    c.width = i.naturalWidth; c.height = i.naturalHeight;
-    const x = c.getContext('2d'), f = c.width / 295;
-    x.drawImage(i, 0, 0);
-    x.beginPath(); x.arc(127 * f, 113.5 * f, 70 * f, 0, 7); x.clip();
-    x.filter = `brightness(${r.value / start})`;
-    x.drawImage(i, 0, 0);
-    if (i.isConnected) i.replaceWith(c);
-    $('#hellwert').innerText = r.value + '%';
-    $('#hellspeichern').disabled = r.value === start;
-    if ($('#bilddrive')) $('#bilddrive').disabled = r.value !== start;
-    $('#hellinfo').innerText = r.value === start ? '' : 'noch nicht gespeichert';
+// Diesen Teil bis zur Endmarke liest auch das Programm auf dem PC (fall_tool.py)
+// >>> Regler
+const ARTEN = ['hell', 'temp', 'ton'], NULL = [100, 0, 0], zahlen = t => t.split(',').map(Number);
+function farbe([h, t, n]) {   // gleiche Rechnung wie farbe() in endformat.py
+  t /= 100; n /= 100;
+  const r = (1 + .35 * t) * (1 + .12 * n), g = 1 - .24 * n, b = (1 - .35 * t) * (1 + .12 * n), grau = .299 * r + .587 * g + .114 * b;
+  return [r, g, b].map(x => h / 100 * x / grau);
+}
+function faerben(img, werte) {   // zeigt im Bild, was die Regler spaeter auch im Druckbild machen
+  const f = farbe(werte), da = farbe(zahlen(img.dataset.basis)), m = f.map((x, i) => x / da[i]);
+  if (m.every(x => Math.abs(x - 1) < .001)) { img.style.filter = ''; return; }
+  let s = $('#farbfilter');
+  if (!s) {
+    s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.id = 'farbfilter'; s.setAttribute('width', 0); s.setAttribute('height', 0); s.style.position = 'absolute'; document.body.append(s);
+  }
+  const id = 'f' + m.map(x => Math.round(x * 1000)).join('_');   // neue Farbe = neuer Filter, sonst zeichnet Safari nicht neu
+  if (!document.getElementById(id)) {
+    if (s.childNodes.length > 40) s.firstChild.remove();
+    s.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${m[0]} 0 0 0 0 0 ${m[1]} 0 0 0 0 0 ${m[2]} 0 0 0 0 0 1 0"/></filter>`);
+  }
+  img.style.filter = `url(#${id})`;
+}
+function stellen(felder, werte) {
+  felder.forEach((x, i) => { x.value = werte[i]; x.nextElementSibling.textContent = x.value + (i ? '' : '%'); });
+}
+
+function endbildRegler() {
+  const felder = ARTEN.map(a => $('#e' + a)), bild = $('#endbild');
+  if (!felder[0] || !bild) return;
+  const start = felder.map(x => +x.value);
+  const malen = werte => {
+    const neu = werte.join() !== start.join();
+    stellen(felder, werte); faerben(bild, werte);
+    bild.parentElement.classList.toggle('an', neu);
+    $('#hellspeichern').disabled = !neu;
+    if ($('#bilddrive')) $('#bilddrive').disabled = neu;   // erst speichern, dann nach Google Drive
+    $('#hellinfo').textContent = neu ? 'noch nicht gespeichert' : '';
+    geaendert = neu;
   };
-  r.addEventListener('input', () => { geaendert = r.value !== start; malen(); });
-  leer.addEventListener('click', () => { r.value = 100; geaendert = r.value !== start; malen(); });
-  $('#hellspeichern').addEventListener('click', e => {
-    e.currentTarget.classList.add('dreht');
-    auftrag(location.hash.slice(1).split('?')[0] + '/helligkeit', {wert: r.value / 100});
-  });
+  felder.forEach(x => x.addEventListener('input', e => { e.stopPropagation(); malen(felder.map(y => +y.value)); }));
+  $('#hellnull').addEventListener('click', () => malen(NULL));
 }
 
 function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeigt nur seine Haelfte
-  const l = $('#tlinks'), r = $('#trechts'), hl = $('#thlinks'), hr = $('#threchts'), k = $('#tspeichern'), ki = $('#tki');
-  if (!l || !hl) return;
-  const wahl = $$('.halb.wahl img'), werte = Object.fromEntries(wahl.map(i => [i.dataset.nr, +i.dataset.hell]));   // Helligkeit gehoert zum Bild
+  const l = $('#tlinks'), r = $('#trechts'), k = $('#tspeichern'), ki = $('#tki');
+  const fl = ARTEN.map(a => $('#tl' + a)), fr = ARTEN.map(a => $('#tr' + a));
+  if (!l || !fl[0]) return;
+  const wahl = $$('.halb.wahl img'), werte = Object.fromEntries(wahl.map(i => [i.dataset.nr, zahlen(i.dataset.werte)]));   // Regler gehoeren zum Bild
   let vorher = [l.value, r.value];
   const malen = start => {
-    for (const [feld, seite] of [[hl, l], [hr, r]]) { feld.value = werte[seite.value]; feld.nextElementSibling.textContent = feld.value + '%'; }
+    stellen(fl, werte[l.value]); stellen(fr, werte[r.value]);
     wahl.forEach(i => { i.className = i.dataset.nr === l.value ? 'l' : i.dataset.nr === r.value ? 'r' : ''; });
-    [...wahl, ...$$('.halb.fest img')].forEach(i => { i.style.filter = `brightness(${werte[i.dataset.nr] / i.dataset.basis})`; });
+    [...wahl, ...$$('.halb.fest img')].forEach(i => faerben(i, werte[i.dataset.nr]));
     vorher = [l.value, r.value];
-    k.disabled = [l.value, r.value, hl.value, hr.value].join('|') === k.dataset.da;
+    k.disabled = [l.value, r.value, werte[l.value], werte[r.value]].join('|') === k.dataset.da;
     if ($('#tdrive')) $('#tdrive').disabled = !k.disabled;   // erst speichern, dann nach Google Drive
     ki.disabled = 'laeuft' in ki.dataset && k.disabled;
     if (start !== true) geaendert = !k.disabled;
   };
   l.addEventListener('change', () => { if (l.value === r.value) r.value = vorher[0]; malen(); });
   r.addEventListener('change', () => { if (l.value === r.value) l.value = vorher[1]; malen(); });
-  hl.addEventListener('input', e => { e.stopPropagation(); werte[l.value] = +hl.value; malen(); });
-  hr.addEventListener('input', e => { e.stopPropagation(); werte[r.value] = +hr.value; malen(); });
+  for (const [felder, seite] of [[fl, l], [fr, r]])
+    felder.forEach(x => x.addEventListener('input', e => { e.stopPropagation(); werte[seite.value] = felder.map(y => +y.value); malen(); }));
   $('#ttauschen').addEventListener('click', () => { [l.value, r.value] = [r.value, l.value]; malen(); });
+  $('#tnull').addEventListener('click', () => { werte[l.value] = NULL; werte[r.value] = NULL; malen(); });
   malen(true);
 }
+// <<< Regler
 
 // ------------------------------------------------------------------ Creator
 /* Zweig "creator": creator.json kommt vom Laptop (tools/creator_uebersicht.py), pflege.json schreibt nur diese Seite,
