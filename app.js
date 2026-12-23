@@ -595,8 +595,16 @@ function stoerung(e) {
   else if (e.code === 403) melden('GitHub nimmt gerade keine Anfragen an. Die Seite versucht es weiter.', true);
 }
 
+const skript = t => (/app\.js\?v=\w+/.exec(t) || [''])[0];
+async function neueFassung() {   // Ist eine neue Fassung online, laedt sich eine offene Seite selbst neu (je Fassung hoechstens einmal)
+  const neu = skript(await (await fetch(HIER, {cache: 'no-cache'})).text());
+  if (!neu || neu === skript($('script[src*="app.js"]').src) || sessionStorage.getItem('fassung') === neu || geaendert || wartetAuf) return;
+  sessionStorage.setItem('fassung', neu); location.reload();
+}
+
 async function takt() {
   if (schluessel() && !document.hidden) {
+    await neueFassung().catch(() => {});
     try {
       await laden();
       if (!antwortPruefen() && !geaendert) await zeigen();
