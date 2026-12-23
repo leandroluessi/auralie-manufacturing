@@ -89,6 +89,7 @@ async function zeigen(immer = false) {
   scrollTo(0, oben);
   $$('img[data-src]').forEach(async i => { try { i.src = await bild(...dateipfad(i.dataset.src)); } catch { i.alt = 'Bild fehlt'; } });
   helligkeit();
+  teilen();
 }
 
 function verdrahten(w) {   // Seite kommt fertig vom Lauf, hier nur Adressen umbiegen
@@ -133,6 +134,20 @@ function helligkeit() {
     e.currentTarget.classList.add('dreht');
     auftrag(location.hash.slice(1).split('?')[0] + '/helligkeit', {wert: r.value / 100});
   });
+}
+
+function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeigt nur seine Haelfte
+  const l = $('#tlinks'), r = $('#trechts'), k = $('#tspeichern');
+  if (!l) return;
+  let vorher = [l.value, r.value];
+  const malen = () => {
+    $$('.halb img').forEach(i => { i.className = i.dataset.nr === l.value ? 'l' : i.dataset.nr === r.value ? 'r' : ''; });
+    vorher = [l.value, r.value];
+    geaendert = !(k.disabled = `${l.value}|${r.value}` === k.dataset.da);
+  };
+  l.addEventListener('change', () => { if (l.value === r.value) r.value = vorher[0]; malen(); });
+  r.addEventListener('change', () => { if (l.value === r.value) l.value = vorher[1]; malen(); });
+  $('#ttauschen').addEventListener('click', () => { [l.value, r.value] = [r.value, l.value]; malen(); });
 }
 
 // ------------------------------------------------------------------ Creator
