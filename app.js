@@ -142,17 +142,25 @@ function helligkeit() {
 }
 
 function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeigt nur seine Haelfte
-  const l = $('#tlinks'), r = $('#trechts'), k = $('#tspeichern');
-  if (!l) return;
+  const l = $('#tlinks'), r = $('#trechts'), hl = $('#thlinks'), hr = $('#threchts'), k = $('#tspeichern'), ki = $('#tki');
+  if (!l || !hl) return;
+  const wahl = $$('.halb.wahl img'), werte = Object.fromEntries(wahl.map(i => [i.dataset.nr, +i.dataset.hell]));   // Helligkeit gehoert zum Bild
   let vorher = [l.value, r.value];
-  const malen = () => {
-    $$('.halb img').forEach(i => { i.className = i.dataset.nr === l.value ? 'l' : i.dataset.nr === r.value ? 'r' : ''; });
+  const malen = start => {
+    for (const [feld, seite] of [[hl, l], [hr, r]]) { feld.value = werte[seite.value]; feld.nextElementSibling.textContent = feld.value + '%'; }
+    wahl.forEach(i => { i.className = i.dataset.nr === l.value ? 'l' : i.dataset.nr === r.value ? 'r' : ''; });
+    [...wahl, ...$$('.halb.fest img')].forEach(i => { i.style.filter = `brightness(${werte[i.dataset.nr] / i.dataset.basis})`; });
     vorher = [l.value, r.value];
-    geaendert = !(k.disabled = `${l.value}|${r.value}` === k.dataset.da);
+    k.disabled = [l.value, r.value, hl.value, hr.value].join('|') === k.dataset.da;
+    ki.disabled = 'laeuft' in ki.dataset && k.disabled;
+    if (start !== true) geaendert = !k.disabled;
   };
   l.addEventListener('change', () => { if (l.value === r.value) r.value = vorher[0]; malen(); });
   r.addEventListener('change', () => { if (l.value === r.value) l.value = vorher[1]; malen(); });
+  hl.addEventListener('input', e => { e.stopPropagation(); werte[l.value] = +hl.value; malen(); });
+  hr.addEventListener('input', e => { e.stopPropagation(); werte[r.value] = +hr.value; malen(); });
   $('#ttauschen').addEventListener('click', () => { [l.value, r.value] = [r.value, l.value]; malen(); });
+  malen(true);
 }
 
 // ------------------------------------------------------------------ Creator
@@ -538,7 +546,7 @@ document.addEventListener('submit', async e => {
   if (pfad === '/verbinden') return verbinden('higgsfield');
   if (pfad === '/drive/verbinden') return verbinden('drive');
   const felder = {}, fotos = []; let foto = null;
-  for (const [k, v] of new FormData(f)) {
+  for (const [k, v] of new FormData(f, e.submitter)) {   // mit dem Knopf, der gedrueckt wurde
     if (!(v instanceof File)) felder[k] = v;
     else if (v.size) { if (k === 'fotos') fotos.push(v); else foto = v; }
   }
