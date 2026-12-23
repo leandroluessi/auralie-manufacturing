@@ -133,13 +133,13 @@ img[data-src]:not([src]){background:linear-gradient(100deg,#efe6d8 30%,#fbf6ec 5
 @keyframes schimmer{from{background-position:180% 0}to{background-position:-40% 0}}
 
 /* Creator */
-.zahlen{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 0 26px}.zahlen div{padding:16px 20px;border-radius:18px;background:var(--sand)}
+.zahlen{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:0 0 26px}.zahlen div{padding:16px 20px;border-radius:18px;background:var(--sand)}
 .zahlen dt{color:var(--mut);font-size:13px}.zahlen dd{margin:2px 0 0;font:600 34px/1.1 var(--serif)}
 .wischen{max-width:100%;overflow-x:auto;margin-bottom:18px}.wischen a{flex:none!important;white-space:nowrap}
 .creatorliste{padding:6px 26px}.creator{padding:20px 0}.creator+.creator{border-top:1px solid var(--linie)}
 .creator>.reihe{justify-content:space-between;flex-wrap:nowrap}.creator>.reihe>div{min-width:0}.creator .name{font:600 23px/1.2 var(--serif);overflow-wrap:anywhere}
 .creator p{margin:4px 0 0}.creator .achtung{color:var(--rot);font-weight:600}.creator .notiz{color:var(--mut);max-width:80ch;overflow-wrap:anywhere;white-space:pre-line}
-.creator details{margin-top:14px}.felder{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 18px}.creator label>*{margin-top:6px;font-weight:400}
+.creator details{margin-top:14px}.creator>.links{flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-top:12px}.creator .badge{min-height:32px}.badge a{color:inherit}.felder{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 18px}.creator label>*{margin-top:6px;font-weight:400}
 
 @media(max-width:980px){.zwei{grid-template-columns:minmax(0,1fr)}.final{grid-template-columns:minmax(0,1fr);gap:24px}}
 @media(max-width:640px){header{flex-wrap:wrap}#nav{order:3}.zahlen{grid-template-columns:repeat(2,1fr);gap:8px}.zahlen div{padding:12px 16px}.creatorliste{padding:4px 18px}header .btn{white-space:nowrap;font-size:12px}header{padding:16px 18px 0}header a.marke img{height:30px}header a.marke span{display:none}main{padding:28px 18px 110px}.card{padding:20px;border-radius:18px}.faelle{padding:6px}

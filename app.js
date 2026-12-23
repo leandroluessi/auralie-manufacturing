@@ -140,12 +140,20 @@ function helligkeit() {
 const GRUPPEN = {zusage: 'Zusagen', gespraech: 'Im Gespräch', angeschrieben: 'Angeschrieben', geplant: 'Geplant', absage: 'Abgesagt', rueck: 'Nicht zustellbar'};
 const SCHRITTE = {'zugesagt': 'bereit', 'Foto da': 'bereit', 'in Arbeit': 'in_bearbeitung', 'verschickt': 'in_bearbeitung', 'Reel online': 'abgeschlossen', 'abgebrochen': ''};
 const SPRACHEN = {de: 'Deutsch', en: 'Englisch', fr: 'Französisch'}, MOTIVE = {tier: 'Tier-Iris', mensch: 'Eigene Iris'};
-const PFLEGE = ['status', 'stueck', 'verschickt', 'erhalten', 'reel', 'notiz'];
+const PFLEGE = ['status', 'stueck', 'verschickt', 'erhalten', 'reel', 'roh', 'rohlink', 'notiz'];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, z => `&#${z.charCodeAt(0)};`);
 const istCreator = () => /^#\/creator(\?|$)/.test(location.hash);
 const tag = t => /^\d{4}-\d\d-\d\d/.test(t || '') ? t.slice(8, 10) + '.' + t.slice(5, 7) + '.' + t.slice(0, 4) : '';
 const heute = () => new Date().toLocaleDateString('sv');
 const reelBis = c => { if (!/^\d{4}-\d\d-\d\d$/.test(c.erhalten || '')) return ''; const d = new Date(c.erhalten + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 14); return d.toISOString().slice(0, 10); };
+
+const https = t => /^https:\/\//i.test(t || '') ? t : '';
+const reelDa = c => c.status === 'Reel online' || !!https(c.reel), rohDa = c => c.roh === 'da' || !!https(c.rohlink);
+const extern = (url, text, klasse = '') => `<a class="${klasse}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+const marke = (da, ja, nein, url) => `<span class="badge b-${da ? 'abgeschlossen' : ''}">${da ? ja : nein}${da && url ? ' · ' + extern(url, 'ansehen') : ''}</span>`;
+function webLink(c) {   // Link aus dem Profil, oft Linktree mit weiteren Kanaelen
+  try { const u = new URL(/^https?:/i.test(c.web) ? c.web : 'https://' + c.web); return c.web && /^https?:$/.test(u.protocol) ? extern(u.href, u.hostname.replace(/^www\./, ''), 'btn hell klein') : ''; } catch { return ''; }
+}
 
 async function creatorDatei(sha) { return sha ? JSON.parse(await (await api('/git/blobs/' + sha, {}, true)).text()) : null; }
 
@@ -157,17 +165,20 @@ async function creatorBaum() {
 function creatorZeile(c) {
   const seit = c.angeschrieben ? 'angeschrieben am ' + tag(c.angeschrieben) : 'noch nicht angeschrieben';
   const fakten = [c.follower ? c.follower.toLocaleString('de-CH') + ' Follower' : '', MOTIVE[c.motiv], SPRACHEN[c.sprache] && 'Mail ' + SPRACHEN[c.sprache], seit].filter(Boolean).join(' · ');
-  const bis = reelBis(c), spaet = bis && bis < heute() && !['Reel online', 'abgebrochen'].includes(c.status);
-  const zusage = c.gruppe === 'zusage', reel = /^https:\/\//i.test(c.reel || '') ? c.reel : '';
+  const bis = reelBis(c), spaet = bis && bis < heute() && !reelDa(c) && c.status !== 'abgebrochen';
+  const zusage = c.gruppe === 'zusage';
   const feld = (n, text, typ) => `<div class="feld"><label>${text}<input type="${typ}" name="${n}" value="${esc(c[n])}" maxlength="300"></label></div>`;
   return `<div class="creator"><div class="reihe"><div><a class="name" href="https://www.instagram.com/${encodeURIComponent(c.handle)}/" target="_blank" rel="noopener noreferrer">@${esc(c.handle)}</a>
 <p class="mut k">${esc([c.name, fakten].filter(Boolean).join(' · '))}</p></div>
 <span class="badge b-${zusage ? SCHRITTE[c.status] : ''}">${esc(zusage ? c.status : GRUPPEN[c.gruppe] || c.gruppe)}</span></div>
-${zusage && (c.stueck || bis || reel) ? `<p>${[c.stueck && esc(c.stueck), bis && `<span class="${spaet ? 'achtung' : ''}">Reel bis ${tag(bis)}${spaet ? ', überfällig' : ''}</span>`, reel && `<a href="${esc(reel)}" target="_blank" rel="noopener noreferrer">Reel ansehen</a>`].filter(Boolean).join(' · ')}</p>` : ''}
+${zusage && (c.stueck || bis) ? `<p>${[c.stueck && esc(c.stueck), bis && `<span class="${spaet ? 'achtung' : ''}">Reel bis ${tag(bis)}${spaet ? ', überfällig' : ''}</span>`].filter(Boolean).join(' · ')}</p>` : ''}
+<div class="reihe links">${extern(`https://www.instagram.com/${encodeURIComponent(c.handle)}/`, 'Instagram', 'btn hell klein')}${webLink(c)}${zusage ? marke(reelDa(c), 'Reel gepostet', 'Reel noch nicht gepostet', https(c.reel)) + marke(rohDa(c), 'Rohmaterial da', 'Rohmaterial fehlt', https(c.rohlink)) : ''}</div>
 ${c.notiz ? `<p class="notiz">${esc(c.notiz)}</p>` : ''}
 ${zusage ? `<details class="mehr"><summary class="btn hell klein">Bearbeiten</summary><form data-creator="${esc(c.handle)}"><div class="felder">
 <div class="feld"><label>Status<select name="status">${Object.keys(SCHRITTE).map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select></label></div>
-${feld('stueck', 'Schmuckstück', 'text')}${feld('verschickt', 'Verschickt am', 'date')}${feld('erhalten', 'Erhalten am (ab dann 14 Tage fürs Reel)', 'date')}${feld('reel', 'Link zum Reel', 'url')}</div>
+${feld('stueck', 'Schmuckstück', 'text')}${feld('verschickt', 'Verschickt am', 'date')}${feld('erhalten', 'Erhalten am (ab dann 14 Tage fürs Reel)', 'date')}${feld('reel', 'Link zum Reel (heisst: gepostet)', 'url')}
+<div class="feld"><label>Rohmaterial<select name="roh"><option value="">fehlt noch</option><option value="da"${rohDa(c) ? ' selected' : ''}>ist da</option></select></label></div>
+${feld('rohlink', 'Link zum Rohmaterial, z. B. Drive (freiwillig)', 'url')}</div>
 <div class="feld"><label>Notiz (keine Postadressen)<textarea name="notiz" rows="2" maxlength="1000">${esc(c.notiz)}</textarea></label></div>
 <button type="submit">Speichern</button></form></details>` : ''}</div>`;
 }
@@ -194,7 +205,7 @@ async function creatorZeigen(immer) {
   const wunsch = new URLSearchParams(location.hash.split('?')[1]).get('filter'), filter = GRUPPEN[wunsch] ? wunsch : 'zusage';
   const reihe = alle.filter(c => c.gruppe === filter);
   const zahlen = [['Gefunden', d.gefunden], ['Angeschrieben', alle.filter(c => c.angeschrieben).length],
-    ['Geantwortet', zahl('zusage') + zahl('gespraech') + zahl('absage')], ['Zugesagt', zahl('zusage')], ['Reels online', alle.filter(c => c.status === 'Reel online').length]];
+    ['Geantwortet', zahl('zusage') + zahl('gespraech') + zahl('absage')], ['Zugesagt', zahl('zusage')], ['Reels gepostet', alle.filter(c => c.gruppe === 'zusage' && reelDa(c)).length], ['Rohmaterial da', alle.filter(c => c.gruppe === 'zusage' && rohDa(c)).length]];
   const gleich = gezeigt.startsWith('creator' + location.hash), oben = gleich ? scrollY : 0;
   main.classList.toggle('neu', !gleich);
   main.innerHTML = `<div class="oben"><h1>Creator</h1><p class="mut k">Stand ${tag(d.stand)}, ${esc(d.stand.slice(11, 16))} Uhr</p></div>
@@ -207,7 +218,7 @@ async function creatorZeigen(immer) {
 
 async function creatorSpeichern(f) {
   const w = new FormData(f), neu = Object.fromEntries(PFLEGE.map(k => [k, String(w.get(k) || '').trim()]));
-  if (neu.reel && !/^https:\/\//i.test(neu.reel)) return melden('Der Link zum Reel muss mit https:// beginnen.', true);
+  if ([neu.reel, neu.rohlink].some(x => x && !https(x))) return melden('Die Links müssen mit https:// beginnen.', true);
   const knopf = $('button', f); knopf.disabled = true; melden('Wird gespeichert ...');
   try {
     for (let v = 0; ; v++) {   // frisch lesen, nur diesen Creator aendern: Eintraege anderer bleiben
