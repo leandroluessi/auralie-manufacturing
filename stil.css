@@ -99,7 +99,7 @@ textarea{resize:vertical}.feld{margin-bottom:16px}
 .halb{position:relative;aspect-ratio:295/236}.halb img{position:absolute;inset:0;height:100%;visibility:hidden}.halb .l,.halb .r{visibility:visible}
 .halb{background:#fff}.halb .l{clip-path:ellipse(23.7288% 29.661% at 43.0508% 48.0932%)}.halb .r{z-index:1;clip-path:polygon(43.05% 18.43%,45.12% 18.55%,47.17% 18.88%,49.19% 19.44%,51.17% 20.22%,53.08% 21.21%,54.92% 22.41%,56.66% 23.80%,58.30% 25.37%,59.83% 27.12%,61.23% 29.03%,62.49% 31.08%,63.60% 33.26%,64.56% 35.56%,65.35% 37.95%,65.97% 40.42%,66.42% 42.94%,66.69% 45.51%,66.78% 48.09%,66.69% 50.68%,66.42% 53.24%,65.97% 55.77%,65.35% 58.24%,64.56% 60.63%,63.60% 62.92%,62.49% 65.11%,61.23% 67.16%,59.83% 69.07%,58.30% 70.81%,56.66% 72.39%,54.92% 73.78%,53.08% 74.98%,51.17% 75.97%,49.19% 76.74%,47.17% 77.30%,45.12% 77.64%,43.05% 77.75%)}
 .halb.fest{max-width:420px;margin:8px 0 14px;border:1px solid var(--linie);border-radius:18px;overflow:hidden}.halb.fest img{border:0;border-radius:0}
-.hellpaar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin:0 0 20px}.hellpaar .hellzeile{margin-top:4px}#tki{margin-top:10px}
+.hellpaar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin:0 0 20px}.hellpaar .hellzeile{margin-top:4px}#tki{margin-top:10px}.drive{margin-top:6px}.drive + p{margin:8px 0 18px}
 .seiten{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end}.seiten .btn{margin-bottom:21px}
 .hellzeile{display:flex;align-items:center;gap:12px;margin-top:18px}.hellzeile input{flex:1;min-width:0;height:28px;accent-color:var(--gold)}
 .hellwert{min-width:46px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}

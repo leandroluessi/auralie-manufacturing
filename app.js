@@ -131,6 +131,7 @@ function helligkeit() {
     if (i.isConnected) i.replaceWith(c);
     $('#hellwert').innerText = r.value + '%';
     $('#hellspeichern').disabled = r.value === start;
+    if ($('#bilddrive')) $('#bilddrive').disabled = r.value !== start;
     $('#hellinfo').innerText = r.value === start ? '' : 'noch nicht gespeichert';
   };
   r.addEventListener('input', () => { geaendert = r.value !== start; malen(); });
@@ -152,6 +153,7 @@ function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeig
     [...wahl, ...$$('.halb.fest img')].forEach(i => { i.style.filter = `brightness(${werte[i.dataset.nr] / i.dataset.basis})`; });
     vorher = [l.value, r.value];
     k.disabled = [l.value, r.value, hl.value, hr.value].join('|') === k.dataset.da;
+    if ($('#tdrive')) $('#tdrive').disabled = !k.disabled;   // erst speichern, dann nach Google Drive
     ki.disabled = 'laeuft' in ki.dataset && k.disabled;
     if (start !== true) geaendert = !k.disabled;
   };
