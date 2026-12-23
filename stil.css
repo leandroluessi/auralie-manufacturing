@@ -98,6 +98,7 @@ textarea{resize:vertical}.feld{margin-bottom:16px}
 .final .reihe{margin-bottom:14px}.final hr{border:0;border-top:1px solid var(--linie);margin:22px 0}
 .halb{position:relative;aspect-ratio:295/236}.halb img{position:absolute;inset:0;height:100%;visibility:hidden}.halb .l,.halb .r{visibility:visible}
 .halb .r{z-index:1;clip-path:inset(0 0 0 43.0508%)}
+.ganz{display:block;width:100%;max-width:420px;margin:8px 0 14px}
 .seiten{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end}.seiten .btn{margin-bottom:21px}
 .hellzeile{display:flex;align-items:center;gap:12px;margin-top:18px}.hellzeile input{flex:1;min-width:0;height:28px;accent-color:var(--gold)}
 .hellwert{min-width:46px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
