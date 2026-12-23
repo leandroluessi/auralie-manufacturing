@@ -283,7 +283,69 @@ async function auftrag(pfad, felder = {}, foto = null, fotos = []) {
   }
 }
 
+/* Noemis bisheriges Programm: ein Ordner je Fall mit fall.json. Hochgeladen wird nur, was in fall.json steht. */
+async function importieren(liste) {
+  if (wartetAuf) return;
+  const dateien = new Map([...liste].map(d => [d.webkitRelativePath.normalize('NFC'), d]));
+  const faelle = [], schon = new Set(stand.importiert || []), probleme = [];
+  let uebersprungen = 0;
+  for (const [weg, d] of dateien) {
+    if (!weg.endsWith('/fall.json')) continue;
+    const ordner = weg.slice(0, -9);
+    try {
+      const f = JSON.parse((await d.text()).replace(/^\uFEFF/, ''));
+      if (schon.has(String(f.bestellnummer).trim().replace(/^#+/, '').trim())) { uebersprungen++; continue; }
+      const kette = k => Object.values((k || {}).schritte || {}).map(s => s.datei);
+      const wege = [f.original, ...kette(f), 'schritte/final_gross.png', f.final, f.final_4x, (f.ersatz || {}).original, ...kette(f.ersatz),
+        (f.endbild_quelle || {}).datei, ...(f.eigene_schritte || []).map(s => s.datei)];
+      const teile = [...new Set(wege.filter(Boolean).map(w => w.replaceAll('\\', '/')))].filter(w => dateien.has(ordner + w.normalize('NFC')))
+        .map(w => [w, dateien.get(ordner + w.normalize('NFC'))]);
+      const gross = teile.find(([, x]) => x.size > 25e6);
+      if (gross || teile.length > 39) { probleme.push(`${f.bestellnummer} ${f.name} (Bilder zu gross oder zu viele)`); continue; }
+      faelle.push({name: `${f.bestellnummer} ${f.name}`, teile: [['fall.json', d], ...teile]});
+    } catch { probleme.push(ordner.split('/').at(-2) + ' (nicht lesbar)'); }
+  }
+  if (!faelle.length) return melden(probleme.length ? 'Nicht übernommen: ' + probleme.join(', ') : uebersprungen ? 'Diese Fälle sind schon alle hier.'
+    : 'In diesem Ordner sind keine Fälle. Bitte den Ordner «Faelle» wählen.', !uebersprungen || !!probleme.length);
+  const ids = [], starten = () => api('/actions/workflows/lauf.yml/dispatches', {method: 'POST', body: '{"ref":"main"}'});
+  const warnen = e => { e.preventDefault(); };
+  wartetAuf = {id: '', seit: Infinity};
+  main.classList.add('wartet'); addEventListener('beforeunload', warnen);
+  try {
+    for (const [n, f] of faelle.entries()) {
+      const id = Date.now() + '-' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => (b % 36).toString(36)).join('');
+      for (const [i, [, x]] of f.teile.entries()) {
+        melden(`Fall ${n + 1} von ${faelle.length} (${f.name}): Datei ${i + 1} von ${f.teile.length}. Bitte Fenster offen lassen ...`);
+        await ablegen(`${id}.${i + 1}.foto`, x);
+      }
+      await ablegen(id + '.json', new Blob([JSON.stringify({pfad: '/import', felder: {}, foto_namen: f.teile.map(t => t[0])})]));
+      ids.push(id);
+      if (n % 8 === 7) await starten();
+    }
+    await starten();
+    geaendert = false;
+    wartetAuf = {id: ids.at(-1), ids, probleme, seit: Date.now()};
+    melden('Hochgeladen. Die Fälle werden jetzt eingerichtet, das dauert ein paar Minuten ...');
+  } catch (e) {
+    wartetAuf = null; main.classList.remove('wartet');
+    if (ids.length) starten().catch(() => {});
+    if (e instanceof Abgemeldet) return stoerung(e);
+    melden(`Unterbrochen nach ${ids.length} von ${faelle.length} Fällen (${e.message}). In ein paar Minuten nochmal starten, es geht dort weiter.`, true);
+  } finally { removeEventListener('beforeunload', warnen); }
+}
+
 function antwortPruefen() {
+  if (wartetAuf && wartetAuf.ids) {
+    const alle = stand.antworten || {}, a = wartetAuf.ids.map(i => alle[i]);
+    if (a.every(Boolean)) {
+      const fehler = [...wartetAuf.probleme, ...a.filter(x => x.fehler).map(x => x.fehler)], neu = a.filter(x => x.neu).length;
+      wartetAuf = null; main.classList.remove('wartet');
+      melden(`${neu} ${neu === 1 ? 'Fall' : 'Fälle'} übernommen.` + (fehler.length ? ' Nicht übernommen: ' + fehler.join(', ') : ''), !!fehler.length);
+      history.replaceState(null, '', '#/?filter=alle');   // ohne hashchange, sonst verschwindet die Meldung
+      return false;
+    }
+    if (Date.now() - wartetAuf.seit < 30 * 60000) return false;
+  }
   const a = wartetAuf && (stand.antworten || {})[wartetAuf.id];
   if (a) {
     wartetAuf = null; main.classList.remove('wartet');
@@ -422,6 +484,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'zugang') return zugangSpeichern(f);
   if (f.dataset.creator) return creatorSpeichern(f);
   const pfad = f.getAttribute('action') || '';
+  if (pfad === '/import') return importieren($('input[type=file]', f).files);
   if (pfad === '/verbinden') return verbinden('higgsfield');
   if (pfad === '/drive/verbinden') return verbinden('drive');
   const felder = {}, fotos = []; let foto = null;
