@@ -68,6 +68,8 @@ function seitenpfad() {
 }
 
 async function zeigen(immer = false) {
+  $$('#nav a').forEach((a, i) => a.classList.toggle('an', !!i === istCreator()));
+  if (istCreator()) return creatorZeigen(immer);
   const pfad = seitenpfad(), sha = baum[pfad], lauf = ++rennen;
   if (!sha) { main.innerHTML = '<div class="card">Noch keine Daten. Der erste Lauf fehlt noch.</div>'; gezeigt = ''; return; }
   if (!immer && gezeigt === pfad + sha) return;
@@ -131,6 +133,100 @@ function helligkeit() {
     e.currentTarget.classList.add('dreht');
     auftrag(location.hash.slice(1).split('?')[0] + '/helligkeit', {wert: r.value / 100});
   });
+}
+
+// ------------------------------------------------------------------ Creator
+/* Zweig "creator": creator.json kommt vom Laptop (tools/creator_uebersicht.py), pflege.json schreibt nur diese Seite. */
+const GRUPPEN = {zusage: 'Zusagen', gespraech: 'Im Gespräch', angeschrieben: 'Angeschrieben', geplant: 'Geplant', absage: 'Abgesagt', rueck: 'Nicht zustellbar'};
+const SCHRITTE = {'zugesagt': 'bereit', 'Foto da': 'bereit', 'in Arbeit': 'in_bearbeitung', 'verschickt': 'in_bearbeitung', 'Reel online': 'abgeschlossen', 'abgebrochen': ''};
+const SPRACHEN = {de: 'Deutsch', en: 'Englisch', fr: 'Französisch'}, MOTIVE = {tier: 'Tier-Iris', mensch: 'Eigene Iris'};
+const PFLEGE = ['status', 'stueck', 'verschickt', 'erhalten', 'reel', 'notiz'];
+const esc = t => String(t ?? '').replace(/[&<>"']/g, z => `&#${z.charCodeAt(0)};`);
+const istCreator = () => /^#\/creator(\?|$)/.test(location.hash);
+const tag = t => /^\d{4}-\d\d-\d\d/.test(t || '') ? t.slice(8, 10) + '.' + t.slice(5, 7) + '.' + t.slice(0, 4) : '';
+const heute = () => new Date().toLocaleDateString('sv');
+const reelBis = c => { if (!/^\d{4}-\d\d-\d\d$/.test(c.erhalten || '')) return ''; const d = new Date(c.erhalten + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 14); return d.toISOString().slice(0, 10); };
+
+async function creatorDatei(sha) { return sha ? JSON.parse(await (await api('/git/blobs/' + sha, {}, true)).text()) : null; }
+
+async function creatorBaum() {
+  try { return Object.fromEntries((await api('/git/trees/creator?' + Date.now())).tree.map(x => [x.path, x.sha])); }
+  catch (e) { if (e.code === 404) return {}; throw e; }   // Zweig fehlt noch: kein Grund zum Abmelden
+}
+
+function creatorZeile(c) {
+  const seit = c.angeschrieben ? 'angeschrieben am ' + tag(c.angeschrieben) : 'noch nicht angeschrieben';
+  const fakten = [c.follower ? c.follower.toLocaleString('de-CH') + ' Follower' : '', MOTIVE[c.motiv], SPRACHEN[c.sprache] && 'Mail ' + SPRACHEN[c.sprache], seit].filter(Boolean).join(' · ');
+  const bis = reelBis(c), spaet = bis && bis < heute() && !['Reel online', 'abgebrochen'].includes(c.status);
+  const zusage = c.gruppe === 'zusage', reel = /^https:\/\//i.test(c.reel || '') ? c.reel : '';
+  const feld = (n, text, typ) => `<div class="feld"><label>${text}<input type="${typ}" name="${n}" value="${esc(c[n])}" maxlength="300"></label></div>`;
+  return `<div class="creator"><div class="reihe"><div><a class="name" href="https://www.instagram.com/${encodeURIComponent(c.handle)}/" target="_blank" rel="noopener noreferrer">@${esc(c.handle)}</a>
+<p class="mut k">${esc([c.name, fakten].filter(Boolean).join(' · '))}</p></div>
+<span class="badge b-${zusage ? SCHRITTE[c.status] : ''}">${esc(zusage ? c.status : GRUPPEN[c.gruppe] || c.gruppe)}</span></div>
+${zusage && (c.stueck || bis || reel) ? `<p>${[c.stueck && esc(c.stueck), bis && `<span class="${spaet ? 'achtung' : ''}">Reel bis ${tag(bis)}${spaet ? ', überfällig' : ''}</span>`, reel && `<a href="${esc(reel)}" target="_blank" rel="noopener noreferrer">Reel ansehen</a>`].filter(Boolean).join(' · ')}</p>` : ''}
+${c.notiz ? `<p class="notiz">${esc(c.notiz)}</p>` : ''}
+${zusage ? `<details class="mehr"><summary class="btn hell klein">Bearbeiten</summary><form data-creator="${esc(c.handle)}"><div class="felder">
+<div class="feld"><label>Status<select name="status">${Object.keys(SCHRITTE).map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select></label></div>
+${feld('stueck', 'Schmuckstück', 'text')}${feld('verschickt', 'Verschickt am', 'date')}${feld('erhalten', 'Erhalten am (ab dann 14 Tage fürs Reel)', 'date')}${feld('reel', 'Link zum Reel', 'url')}</div>
+<div class="feld"><label>Notiz (keine Postadressen)<textarea name="notiz" rows="2" maxlength="1000">${esc(c.notiz)}</textarea></label></div>
+<button type="submit">Speichern</button></form></details>` : ''}</div>`;
+}
+
+async function creatorZeigen(immer) {
+  const lauf = ++rennen;
+  if (!gezeigt.startsWith('creator')) document.body.classList.add('laedt-seite');
+  let b, d, p;
+  try {
+    b = await creatorBaum();
+    if (!immer && gezeigt === 'creator' + location.hash + b['creator.json'] + b['pflege.json']) return;
+    [d, p] = await Promise.all([creatorDatei(b['creator.json']), creatorDatei(b['pflege.json'])]);
+  } finally { if (lauf === rennen) document.body.classList.remove('laedt-seite'); }
+  if (lauf !== rennen) return;
+  document.title = 'Creator · Auralie';
+  if (!d) { main.innerHTML = '<div class="card">Noch keine Creator-Daten.</div>'; gezeigt = 'creator'; return; }
+  const alle = d.creator.map(c => {
+    if (c.gruppe !== 'zusage') return c;
+    const x = {...c, ...((p || {})[c.handle] || {})};
+    if (!(x.status in SCHRITTE)) x.status = 'zugesagt';   // "bei Noemi" heisst: zugesagt, noch nichts weiter eingetragen
+    return x;
+  });
+  const zahl = g => alle.filter(c => c.gruppe === g).length;
+  const wunsch = new URLSearchParams(location.hash.split('?')[1]).get('filter'), filter = GRUPPEN[wunsch] ? wunsch : 'zusage';
+  const reihe = alle.filter(c => c.gruppe === filter);
+  const zahlen = [['Gefunden', d.gefunden], ['Angeschrieben', alle.filter(c => c.angeschrieben).length],
+    ['Geantwortet', zahl('zusage') + zahl('gespraech') + zahl('absage')], ['Zugesagt', zahl('zusage')], ['Reels online', alle.filter(c => c.status === 'Reel online').length]];
+  const gleich = gezeigt.startsWith('creator' + location.hash), oben = gleich ? scrollY : 0;
+  main.classList.toggle('neu', !gleich);
+  main.innerHTML = `<div class="oben"><h1>Creator</h1><p class="mut k">Stand ${tag(d.stand)}, ${esc(d.stand.slice(11, 16))} Uhr</p></div>
+<dl class="zahlen">${zahlen.map(([t, n]) => `<div><dt>${t}</dt><dd>${Number(n).toLocaleString('de-CH')}</dd></div>`).join('')}</dl>
+<nav class="tabs wischen" aria-label="Creator filtern">${Object.entries(GRUPPEN).filter(([g]) => g !== 'rueck' || zahl(g)).map(([g, t]) => `<a href="#/creator?filter=${g}"${g === filter ? ' class="an" aria-current="page"' : ''}>${t}<i>${zahl(g)}</i></a>`).join('')}</nav>
+<div class="card creatorliste">${reihe.map(creatorZeile).join('') || '<div class="leerliste"><b>Niemand hier</b>In dieser Gruppe ist gerade kein Creator.</div>'}</div>`;
+  gezeigt = 'creator' + location.hash + b['creator.json'] + b['pflege.json']; geaendert = false;
+  scrollTo(0, oben);
+}
+
+async function creatorSpeichern(f) {
+  const w = new FormData(f), neu = Object.fromEntries(PFLEGE.map(k => [k, String(w.get(k) || '').trim()]));
+  if (neu.reel && !/^https:\/\//i.test(neu.reel)) return melden('Der Link zum Reel muss mit https:// beginnen.', true);
+  const knopf = $('button', f); knopf.disabled = true; melden('Wird gespeichert ...');
+  try {
+    for (let v = 0; ; v++) {   // frisch lesen, nur diesen Creator aendern: Eintraege anderer bleiben
+      const sha = (await creatorBaum())['pflege.json'], p = await creatorDatei(sha) || {};
+      p[f.dataset.creator] = neu;
+      try {
+        await api('/contents/pflege.json', {method: 'PUT', body: JSON.stringify({message: 'Creator', branch: 'creator', ...(sha ? {sha} : {}),
+          content: await base64(new Blob([JSON.stringify(p, null, 1)]))})});
+        break;
+      } catch (e) { if (v >= 4 || ![409, 422].includes(e.code)) throw e; await new Promise(r => setTimeout(r, 700 * (v + 1))); }
+    }
+    geaendert = false;
+    if (istCreator()) await creatorZeigen(true);
+    melden('Gespeichert.'); setTimeout(() => { if ($('#meldung').textContent === 'Gespeichert.') melden(''); }, 3000);
+  } catch (e) {
+    knopf.disabled = false;
+    if (e instanceof Abgemeldet) return stoerung(e);
+    melden('Hat nicht geklappt (' + e.message + '). Bitte nochmal versuchen.', true);
+  }
 }
 
 // ------------------------------------------------------------------ Auftraege
@@ -258,7 +354,7 @@ const karte = innen => { gezeigt = ''; rennen++; main.classList.remove('wartet')
 const passwortfeld = (name, text, art) => `<div class="feld"><label for="${name}">${text}</label><input type="password" id="${name}" name="${name}" autocomplete="${art}" required></div>`;
 
 async function login(fehler = '') {
-  $('#ab').hidden = $('#pw').hidden = true; melden(fehler, !!fehler);
+  $('#ab').hidden = $('#pw').hidden = $('#nav').hidden = true; melden(fehler, !!fehler);
   let z;
   try { z = await zugangLesen(); } catch (e) { karte('<h2>Anmelden</h2>'); return melden(e.message, true); }
   if (!z) return einrichten(true);
@@ -313,6 +409,7 @@ document.addEventListener('submit', async e => {
     } catch (x) { knopf.disabled = false; return melden(x.message, true); }
   }
   if (f.id === 'zugang') return zugangSpeichern(f);
+  if (f.dataset.creator) return creatorSpeichern(f);
   const pfad = f.getAttribute('action') || '';
   if (pfad === '/verbinden') return verbinden('higgsfield');
   if (pfad === '/drive/verbinden') return verbinden('drive');
@@ -381,7 +478,7 @@ async function start() {
   }
   if (!schluessel()) return login();
   try {
-    await laden(); $('#ab').hidden = $('#pw').hidden = false; melden('');
+    await laden(); $('#ab').hidden = $('#pw').hidden = $('#nav').hidden = false; melden('');
     await rueckkehr(); await zeigen(true);
   } catch (e) {
     stoerung(e);

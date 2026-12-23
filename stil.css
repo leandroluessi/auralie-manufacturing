@@ -30,7 +30,7 @@ button:hover,.btn:hover{background:#40362c;border-color:#40362c}
 button:disabled{opacity:.4;cursor:default}.voll{width:100%}
 .reihe{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 label{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
-input[type=text],input[type=password],select,textarea{width:100%;min-height:46px;padding:10px 14px;border:1px solid #d3c6b1;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
+input[type=text],input[type=password],input[type=date],input[type=url],select,textarea{width:100%;min-height:46px;padding:10px 14px;border:1px solid #d3c6b1;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--gold2);outline-offset:0;border-color:transparent}
 textarea{resize:vertical}.feld{margin-bottom:16px}
 .foto{position:relative;display:grid;place-items:center;min-height:128px;padding:16px;border:1.5px dashed #c9b795;border-radius:14px;background:#fbf6ec;text-align:center;transition:border-color .15s,background .15s}
@@ -132,8 +132,17 @@ button:active,.btn:active,.wahl a:active,.fall:active{transform:scale(.985)}
 img[data-src]:not([src]){background:linear-gradient(100deg,#efe6d8 30%,#fbf6ec 50%,#efe6d8 70%);background-size:220% 100%;animation:schimmer 1.3s linear infinite}
 @keyframes schimmer{from{background-position:180% 0}to{background-position:-40% 0}}
 
+/* Creator */
+.zahlen{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 0 26px}.zahlen div{padding:16px 20px;border-radius:18px;background:var(--sand)}
+.zahlen dt{color:var(--mut);font-size:13px}.zahlen dd{margin:2px 0 0;font:600 34px/1.1 var(--serif)}
+.wischen{max-width:100%;overflow-x:auto;margin-bottom:18px}.wischen a{flex:none!important;white-space:nowrap}
+.creatorliste{padding:6px 26px}.creator{padding:20px 0}.creator+.creator{border-top:1px solid var(--linie)}
+.creator>.reihe{justify-content:space-between;flex-wrap:nowrap}.creator>.reihe>div{min-width:0}.creator .name{font:600 23px/1.2 var(--serif);overflow-wrap:anywhere}
+.creator p{margin:4px 0 0}.creator .achtung{color:var(--rot);font-weight:600}.creator .notiz{color:var(--mut);max-width:80ch;overflow-wrap:anywhere;white-space:pre-line}
+.creator details{margin-top:14px}.felder{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 18px}.creator label>*{margin-top:6px;font-weight:400}
+
 @media(max-width:980px){.zwei{grid-template-columns:minmax(0,1fr)}.final{grid-template-columns:minmax(0,1fr);gap:24px}}
-@media(max-width:640px){header .btn{white-space:nowrap;font-size:12px}header{padding:16px 18px 0}header a.marke img{height:30px}header a.marke span{display:none}main{padding:28px 18px 110px}.card{padding:20px;border-radius:18px}.faelle{padding:6px}
+@media(max-width:640px){header{flex-wrap:wrap}#nav{order:3}.zahlen{grid-template-columns:repeat(2,1fr);gap:8px}.zahlen div{padding:12px 16px}.creatorliste{padding:4px 18px}header .btn{white-space:nowrap;font-size:12px}header{padding:16px 18px 0}header a.marke img{height:30px}header a.marke span{display:none}main{padding:28px 18px 110px}.card{padding:20px;border-radius:18px}.faelle{padding:6px}
 .fall{grid-template-columns:58px minmax(0,1fr) 10px;gap:14px;padding:12px}.fall .auge{width:58px;height:58px;grid-row:span 2}.fall .badge{grid-column:2;justify-self:start}.fall::after{grid-column:3;grid-row:1/3}
 .kopf .auge{width:72px;height:72px}.tabs{display:flex;width:100%}.tabs a{flex:1;justify-content:center;padding:4px 6px}.ersatz,.ergaenzen{grid-template-columns:minmax(0,1fr)}.wahl a{flex:1 1 100%}.tor{padding:26px}.btn.still{padding:5px 8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:3s!important;transition:none!important}main.neu>*{animation:none}}
