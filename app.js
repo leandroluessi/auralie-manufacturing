@@ -90,6 +90,11 @@ async function zeigen(immer = false) {
   $$('img[data-src]').forEach(async i => { try { i.src = await bild(...dateipfad(i.dataset.src)); } catch { i.alt = 'Bild fehlt'; } });
   helligkeit();
   teilen();
+  const vor = new URLSearchParams(location.hash.split('?')[1]), feld = $('#bestellnummer');
+  if (vor.get('creator') && feld) {   // von der Creator-Seite: neuer Fall mit der Nummer des Creators
+    feld.value = vor.get('creator'); $('#name').value = vor.get('name') || '';
+    geaendert = true; feld.closest('.card').scrollIntoView({block: 'center'});
+  }
 }
 
 function verdrahten(w) {   // Seite kommt fertig vom Lauf, hier nur Adressen umbiegen
@@ -151,11 +156,15 @@ function teilen() {   // Geteilte Iris: zwei Endbilder uebereinander, jedes zeig
 }
 
 // ------------------------------------------------------------------ Creator
-/* Zweig "creator": creator.json kommt vom Laptop (tools/creator_uebersicht.py), pflege.json schreibt nur diese Seite. */
-const GRUPPEN = {zusage: 'Zusagen', gespraech: 'Im Gespräch', angeschrieben: 'Angeschrieben', geplant: 'Geplant', absage: 'Abgesagt', rueck: 'Nicht zustellbar'};
-const SCHRITTE = {'zugesagt': 'bereit', 'Foto da': 'bereit', 'in Arbeit': 'in_bearbeitung', 'verschickt': 'in_bearbeitung', 'Reel online': 'abgeschlossen', 'abgebrochen': ''};
+/* Zweig "creator": creator.json kommt vom Laptop (tools/creator_uebersicht.py), pflege.json schreibt nur diese Seite,
+   versand.json der Laptop (tools/creator_versand.py), wenn die Versandbestaetigung draussen ist. */
+const BEREIT = 'bereit für Versand';
+const GRUPPEN = {zusage: 'Zusagen', versand: 'Bereit für Versand', gespraech: 'Im Gespräch', angeschrieben: 'Angeschrieben', geplant: 'Geplant', absage: 'Abgesagt', rueck: 'Nicht zustellbar'};
+const SCHRITTE = {'zugesagt': 'bereit', 'Foto da': 'bereit', 'in Arbeit': 'in_bearbeitung', [BEREIT]: 'bereit', 'verschickt': 'in_bearbeitung', 'Reel online': 'abgeschlossen', 'abgebrochen': ''};
 const SPRACHEN = {de: 'Deutsch', en: 'Englisch', fr: 'Französisch'}, MOTIVE = {tier: 'Tier-Iris', mensch: 'Eigene Iris'};
 const PFLEGE = ['status', 'stueck', 'verschickt', 'erhalten', 'reel', 'roh', 'rohlink', 'notiz'];
+const rang = s => Object.keys(SCHRITTE).indexOf(s), fallVon = c => (stand.creator || {})[c.nummer];
+const inGruppe = (c, g) => g === 'versand' ? c.gruppe === 'zusage' && c.status === BEREIT : c.gruppe === g;
 const esc = t => String(t ?? '').replace(/[&<>"']/g, z => `&#${z.charCodeAt(0)};`);
 const istCreator = () => /^#\/creator(\?|$)/.test(location.hash);
 const tag = t => /^\d{4}-\d\d-\d\d/.test(t || '') ? t.slice(8, 10) + '.' + t.slice(5, 7) + '.' + t.slice(0, 4) : '';
@@ -177,9 +186,21 @@ async function creatorBaum() {
   catch (e) { if (e.code === 404) return {}; throw e; }   // Zweig fehlt noch: kein Grund zum Abmelden
 }
 
+function versandTeil(c) {   // Knopf, solange nichts verschickt ist, danach der Stand der Mail
+  const v = c.mail && c.versand && c.versand.auftrag === c.mail ? c.versand : null, fehler = v && v.status !== 'gesendet';
+  let t = '';
+  if (v && !fehler) t = `<p class="mut k">Versandbestätigung per Mail gesendet am ${tag(v.am)}${c.sendung ? ', Sendungsnummer ' + esc(c.sendung) : ''}.</p>`;
+  else if (fehler) t = `<p class="achtung">Die Versandbestätigung ging nicht raus: ${esc(v.status)}</p>`;
+  else if (c.mail) t = `<div class="reihe links"><span class="mut k">Die Versandbestätigung geht in wenigen Minuten raus, sobald Leandros Laptop an ist.</span>
+<button class="btn still" type="button" data-zurueck="${esc(c.handle)}">Rückgängig</button></div>`;
+  if (c.status === BEREIT || fehler) t += `<form class="versand" data-versand="${esc(c.handle)}"><label>Sendungsnummer (freiwillig)<input type="text" name="sendung" value="${esc(c.sendung)}" maxlength="40" pattern="[A-Za-z0-9. \\-]{6,40}" title="Nur Buchstaben, Zahlen, Punkte und Striche"></label>
+<button type="submit">Versand</button><p class="mut k">Setzt den Status auf verschickt und schickt ${esc((c.name || '@' + c.handle).split(' ')[0])} die Versandbestätigung per Mail.</p></form>`;
+  return t;
+}
+
 function creatorZeile(c) {
   const seit = c.angeschrieben ? 'angeschrieben am ' + tag(c.angeschrieben) : 'noch nicht angeschrieben';
-  const fakten = [c.follower ? c.follower.toLocaleString('de-CH') + ' Follower' : '', MOTIVE[c.motiv], SPRACHEN[c.sprache] && 'Mail ' + SPRACHEN[c.sprache], seit].filter(Boolean).join(' · ');
+  const fakten = [c.nummer, c.follower ? c.follower.toLocaleString('de-CH') + ' Follower' : '', MOTIVE[c.motiv], SPRACHEN[c.sprache] && 'Mail ' + SPRACHEN[c.sprache], seit].filter(Boolean).join(' · ');
   const bis = reelBis(c), spaet = bis && bis < heute() && !reelDa(c) && c.status !== 'abgebrochen';
   const zusage = c.gruppe === 'zusage';
   const feld = (n, text, typ) => `<div class="feld"><label>${text}<input type="${typ}" name="${n}" value="${esc(c[n])}" maxlength="300"></label></div>`;
@@ -187,9 +208,10 @@ function creatorZeile(c) {
 <p class="mut k">${esc([c.name, fakten].filter(Boolean).join(' · '))}</p></div>
 <span class="badge b-${zusage ? SCHRITTE[c.status] : ''}">${esc(zusage ? c.status : GRUPPEN[c.gruppe] || c.gruppe)}</span></div>
 ${zusage && (c.stueck || bis) ? `<p>${[c.stueck && esc(c.stueck), bis && `<span class="${spaet ? 'achtung' : ''}">Reel bis ${tag(bis)}${spaet ? ', überfällig' : ''}</span>`].filter(Boolean).join(' · ')}</p>` : ''}
-<div class="reihe links">${extern(`https://www.instagram.com/${encodeURIComponent(c.handle)}/`, 'Instagram', 'btn hell klein')}${webLink(c)}${zusage ? marke(reelDa(c), 'Reel gepostet', 'Reel noch nicht gepostet', https(c.reel)) + marke(rohDa(c), 'Rohmaterial da', 'Rohmaterial fehlt', https(c.rohlink)) : ''}</div>
+<div class="reihe links">${extern(`https://www.instagram.com/${encodeURIComponent(c.handle)}/`, 'Instagram', 'btn hell klein')}${webLink(c)}${zusage ? marke(reelDa(c), 'Reel gepostet', 'Reel noch nicht gepostet', https(c.reel)) + marke(rohDa(c), 'Rohmaterial da', 'Rohmaterial fehlt', https(c.rohlink)) : ''}${zusage && c.nummer ? `<a class="btn hell klein" href="${fallVon(c) ? '#/fall/' + esc(fallVon(c).fall) + '">Iris-Fall öffnen' : '#/?' + esc(new URLSearchParams({creator: c.nummer, name: c.name || c.handle})) + '">Iris-Fall anlegen'}</a>` : ''}</div>
+${zusage ? versandTeil(c) : ''}
 ${c.notiz ? `<p class="notiz">${esc(c.notiz)}</p>` : ''}
-${zusage ? `<details class="mehr"><summary class="btn hell klein">Bearbeiten</summary><form data-creator="${esc(c.handle)}"><div class="felder">
+${zusage ? `<details class="mehr"><summary class="btn hell klein">Bearbeiten</summary><form data-creator="${esc(c.handle)}" data-status="${esc(c.status)}"><div class="felder">
 <div class="feld"><label>Status<select name="status">${Object.keys(SCHRITTE).map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select></label></div>
 ${feld('stueck', 'Schmuckstück', 'text')}${feld('verschickt', 'Verschickt am', 'date')}${feld('erhalten', 'Erhalten am (ab dann 14 Tage fürs Reel)', 'date')}${feld('reel', 'Link zum Reel (heisst: gepostet)', 'url')}
 <div class="feld"><label>Rohmaterial<select name="roh"><option value="">fehlt noch</option><option value="da"${rohDa(c) ? ' selected' : ''}>ist da</option></select></label></div>
@@ -201,11 +223,12 @@ ${feld('rohlink', 'Link zum Rohmaterial, z. B. Drive (freiwillig)', 'url')}</div
 async function creatorZeigen(immer) {
   const lauf = ++rennen;
   if (!gezeigt.startsWith('creator')) document.body.classList.add('laedt-seite');
-  let b, d, p;
+  let b, d, p, vs;
+  const art = () => 'creator' + location.hash + b['creator.json'] + b['pflege.json'] + b['versand.json'] + JSON.stringify(stand.creator || {});
   try {
     b = await creatorBaum();
-    if (!immer && gezeigt === 'creator' + location.hash + b['creator.json'] + b['pflege.json']) return;
-    [d, p] = await Promise.all([creatorDatei(b['creator.json']), creatorDatei(b['pflege.json'])]);
+    if (!immer && gezeigt === art()) return;
+    [d, p, vs] = await Promise.all([creatorDatei(b['creator.json']), creatorDatei(b['pflege.json']), creatorDatei(b['versand.json'])]);
   } finally { if (lauf === rennen) document.body.classList.remove('laedt-seite'); }
   if (lauf !== rennen) return;
   document.title = 'Creator · Auralie';
@@ -214,11 +237,13 @@ async function creatorZeigen(immer) {
     if (c.gruppe !== 'zusage') return c;
     const x = {...c, ...((p || {})[c.handle] || {})};
     if (!(x.status in SCHRITTE)) x.status = 'zugesagt';   // "bei Noemi" heisst: zugesagt, noch nichts weiter eingetragen
+    if (fallVon(x) && rang(fallVon(x).stand) > rang(x.status)) x.status = fallVon(x).stand;   // Iris-Fall ist weiter als der Eintrag
+    x.versand = (vs || {})[c.handle];
     return x;
   });
-  const zahl = g => alle.filter(c => c.gruppe === g).length;
+  const zahl = g => alle.filter(c => inGruppe(c, g)).length;
   const wunsch = new URLSearchParams(location.hash.split('?')[1]).get('filter'), filter = GRUPPEN[wunsch] ? wunsch : 'zusage';
-  const reihe = alle.filter(c => c.gruppe === filter);
+  const reihe = alle.filter(c => inGruppe(c, filter));
   const zahlen = [['Gefunden', d.gefunden], ['Angeschrieben', alle.filter(c => c.angeschrieben).length],
     ['Geantwortet', zahl('zusage') + zahl('gespraech') + zahl('absage')], ['Zugesagt', zahl('zusage')], ['Reels gepostet', alle.filter(c => c.gruppe === 'zusage' && reelDa(c)).length], ['Rohmaterial da', alle.filter(c => c.gruppe === 'zusage' && rohDa(c)).length]];
   const gleich = gezeigt.startsWith('creator' + location.hash), oben = gleich ? scrollY : 0;
@@ -227,18 +252,27 @@ async function creatorZeigen(immer) {
 <dl class="zahlen">${zahlen.map(([t, n]) => `<div><dt>${t}</dt><dd>${Number(n).toLocaleString('de-CH')}</dd></div>`).join('')}</dl>
 <nav class="tabs wischen" aria-label="Creator filtern">${Object.entries(GRUPPEN).filter(([g]) => g !== 'rueck' || zahl(g)).map(([g, t]) => `<a href="#/creator?filter=${g}"${g === filter ? ' class="an" aria-current="page"' : ''}>${t}<i>${zahl(g)}</i></a>`).join('')}</nav>
 <div class="card creatorliste">${reihe.map(creatorZeile).join('') || '<div class="leerliste"><b>Niemand hier</b>In dieser Gruppe ist gerade kein Creator.</div>'}</div>`;
-  gezeigt = 'creator' + location.hash + b['creator.json'] + b['pflege.json']; geaendert = false;
+  gezeigt = art(); geaendert = false;
   scrollTo(0, oben);
 }
 
-async function creatorSpeichern(f) {
+async function creatorSpeichern(f, knopf = $('button', f)) {
   const w = new FormData(f), neu = Object.fromEntries(PFLEGE.map(k => [k, String(w.get(k) || '').trim()]));
   if ([neu.reel, neu.rohlink].some(x => x && !https(x))) return melden('Die Links müssen mit https:// beginnen.', true);
-  const knopf = $('button', f); knopf.disabled = true; melden('Wird gespeichert ...');
+  return pflegeAendern(f.dataset.creator, knopf, alt => ({...alt, ...neu,   // Status nicht angefasst: weiter dem Iris-Fall folgen
+    status: neu.status === f.dataset.status ? alt.status || '' : neu.status}));
+}
+
+const versenden = f => pflegeAendern(f.dataset.versand, $('button', f), alt => ({...alt, status: 'verschickt', verschickt: heute(),
+  sendung: $('input', f).value.trim(), mail: new Date().toISOString()}), 'Verschickt. Die Versandbestätigung geht automatisch raus.');
+const versandZurueck = k => pflegeAendern(k.dataset.zurueck, k, ({mail, verschickt, ...alt}) => ({...alt, status: BEREIT}));
+
+async function pflegeAendern(handle, knopf, fn, fertig = 'Gespeichert.') {
+  knopf.disabled = true; melden('Wird gespeichert ...');
   try {
     for (let v = 0; ; v++) {   // frisch lesen, nur diesen Creator aendern: Eintraege anderer bleiben
       const sha = (await creatorBaum())['pflege.json'], p = await creatorDatei(sha) || {};
-      p[f.dataset.creator] = neu;
+      p[handle] = fn(p[handle] || {});
       try {
         await api('/contents/pflege.json', {method: 'PUT', body: JSON.stringify({message: 'Creator', branch: 'creator', ...(sha ? {sha} : {}),
           content: await base64(new Blob([JSON.stringify(p, null, 1)]))})});
@@ -247,7 +281,7 @@ async function creatorSpeichern(f) {
     }
     geaendert = false;
     if (istCreator()) await creatorZeigen(true);
-    melden('Gespeichert.'); setTimeout(() => { if ($('#meldung').textContent === 'Gespeichert.') melden(''); }, 3000);
+    melden(fertig); setTimeout(() => { if ($('#meldung').textContent === fertig) melden(''); }, 5000);
   } catch (e) {
     knopf.disabled = false;
     if (e instanceof Abgemeldet) return stoerung(e);
@@ -498,6 +532,7 @@ document.addEventListener('submit', async e => {
   }
   if (f.id === 'zugang') return zugangSpeichern(f);
   if (f.dataset.creator) return creatorSpeichern(f);
+  if (f.dataset.versand) return versenden(f);
   const pfad = f.getAttribute('action') || '';
   if (pfad === '/import') return importieren($('input[type=file]', f).files);
   if (pfad === '/verbinden') return verbinden('higgsfield');
@@ -512,6 +547,8 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'neu') { e.preventDefault(); melden(''); return einrichten(true); }
+  const zurueck = e.target.closest('[data-zurueck]');
+  if (zurueck) return versandZurueck(zurueck);
   const a = e.target.closest('a[data-datei]');
   if (a) {
     e.preventDefault();
