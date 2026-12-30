@@ -146,21 +146,22 @@ function stellen(felder, werte) {
 }
 
 function endbildRegler() {
-  const felder = ARTEN.map(a => $('#e' + a)), bild = $('#endbild'), sf = $('#eschaerf');
+  const felder = ARTEN.map(a => $('#e' + a)), bild = $('#endbild'), sf = $('#eschaerf'), sw = $('#eweiss');
   if (!felder[0] || !bild) return;
-  const start = felder.map(x => +x.value), s0 = sf ? +sf.value : 0;
-  const malen = (werte, s = sf ? +sf.value : 0) => {
-    const neu = werte.join() !== start.join() || s !== s0;
+  const start = felder.map(x => +x.value), s0 = sf ? +sf.value : 0, w0 = sw ? +sw.value : 0;
+  const malen = (werte, s = sf ? +sf.value : 0, w = sw ? +sw.value : 0) => {
+    const neu = werte.join() !== start.join() || s !== s0 || w !== w0;
     stellen(felder, werte); faerben(bild, werte, s);
     if (sf) { sf.value = s; sf.nextElementSibling.textContent = s; }
+    if (sw) { sw.value = w; sw.nextElementSibling.textContent = w; $('#weissinfo').hidden = w === w0; }
     bild.parentElement.classList.toggle('an', neu);
     $('#hellspeichern').disabled = !neu;
     if ($('#bilddrive')) $('#bilddrive').disabled = neu;   // erst speichern, dann nach Google Drive
     $('#hellinfo').textContent = neu ? 'noch nicht gespeichert' : '';
     geaendert = neu;
   };
-  [...felder, sf].filter(Boolean).forEach(x => x.addEventListener('input', e => { e.stopPropagation(); malen(felder.map(y => +y.value)); }));
-  $('#hellnull').addEventListener('click', () => malen(NULL, 0));
+  [...felder, sf, sw].filter(Boolean).forEach(x => x.addEventListener('input', e => { e.stopPropagation(); malen(felder.map(y => +y.value)); }));
+  $('#hellnull').addEventListener('click', () => malen(NULL, 0, 0));
 }
 
 function halbieren(w, werte) {   // beide Haelften in ein einziges Bild zeichnen: zwei Bilder uebereinander zeigen an der Naht je nach Bildschirm einen Strich
