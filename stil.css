@@ -78,11 +78,6 @@ textarea{resize:vertical}.feld{margin-bottom:16px}
 .ergaenzen{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:760px;margin-top:18px}.ergaenzen .foto{height:100%}
 .haken{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}.haken input{width:18px;height:18px;accent-color:var(--gold)}
 
-/* Auflösung verbessern */
-.aufl{display:flex;gap:20px 28px;align-items:center;justify-content:space-between;flex-wrap:wrap}.aufl>div:first-child{flex:1 1 380px}.aufl h2{margin-bottom:6px}
-.vn{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;max-width:520px}.vn img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;display:block}
-.vn span{display:block;margin-top:6px;font-size:13px}.aufl-knoepfe{display:flex;gap:10px;flex-wrap:wrap}
-
 /* Verbindungen */
 .verb{padding:14px 0;border-top:1px solid var(--linie)}.card>h2+.verb{border:0;padding-top:0}.verb:last-child{padding-bottom:0}
 .verb .reihe{justify-content:space-between;flex-wrap:nowrap}.verb b{display:flex;align-items:center;gap:9px}

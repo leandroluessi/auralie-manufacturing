@@ -124,18 +124,20 @@ function farbe([h, t, n]) {   // gleiche Rechnung wie farbe() in endformat.py
   const r = (1 + .35 * t) * (1 + .12 * n), g = 1 - .24 * n, b = (1 - .35 * t) * (1 + .12 * n), grau = .299 * r + .587 * g + .114 * b;
   return [r, g, b].map(x => h / 100 * x / grau);
 }
-function faerben(img, werte) {   // zeigt im Bild, was die Regler spaeter auch im Druckbild machen
+function faerben(img, werte, schaerf = null) {   // zeigt im Bild, was die Regler spaeter auch im Druckbild machen
   const f = farbe(werte), da = farbe(zahlen(img.dataset.basis)), m = f.map((x, i) => x / da[i]);
-  if (m.every(x => Math.abs(x - 1) < .001)) { img.style.filter = ''; return; }
+  // Schaerfe: nur mehr als gespeichert laesst sich zeigen (weniger ginge nur aus dem ungeschaerften Bild)
+  const a = schaerf === null ? 0 : Math.max(0, schaerf - +(img.dataset.schaerf || 0)) * .02;
+  if (m.every(x => Math.abs(x - 1) < .001) && !a) { img.style.filter = ''; return; }
   let s = $('#farbfilter');
   if (!s) {
     s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.id = 'farbfilter'; s.setAttribute('width', 0); s.setAttribute('height', 0); s.style.position = 'absolute'; document.body.append(s);
   }
-  const id = 'f' + m.map(x => Math.round(x * 1000)).join('_');   // neue Farbe = neuer Filter, sonst zeichnet Safari nicht neu
+  const id = 'f' + m.map(x => Math.round(x * 1000)).join('_') + '_' + Math.round(a * 1000);   // neue Farbe = neuer Filter, sonst zeichnet Safari nicht neu
   if (!document.getElementById(id)) {
     if (s.childNodes.length > 40) s.firstChild.remove();
-    s.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${m[0]} 0 0 0 0 0 ${m[1]} 0 0 0 0 0 ${m[2]} 0 0 0 0 0 1 0"/></filter>`);
+    s.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${m[0]} 0 0 0 0 0 ${m[1]} 0 0 0 0 0 ${m[2]} 0 0 0 0 0 1 0"/>${a ? `<feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 ${-a} 0 ${-a} ${1 + 4 * a} ${-a} 0 ${-a} 0"/>` : ''}</filter>`);
   }
   img.style.filter = `url(#${id})`;
 }
@@ -144,20 +146,21 @@ function stellen(felder, werte) {
 }
 
 function endbildRegler() {
-  const felder = ARTEN.map(a => $('#e' + a)), bild = $('#endbild');
+  const felder = ARTEN.map(a => $('#e' + a)), bild = $('#endbild'), sf = $('#eschaerf');
   if (!felder[0] || !bild) return;
-  const start = felder.map(x => +x.value);
-  const malen = werte => {
-    const neu = werte.join() !== start.join();
-    stellen(felder, werte); faerben(bild, werte);
+  const start = felder.map(x => +x.value), s0 = sf ? +sf.value : 0;
+  const malen = (werte, s = sf ? +sf.value : 0) => {
+    const neu = werte.join() !== start.join() || s !== s0;
+    stellen(felder, werte); faerben(bild, werte, s);
+    if (sf) { sf.value = s; sf.nextElementSibling.textContent = s; }
     bild.parentElement.classList.toggle('an', neu);
     $('#hellspeichern').disabled = !neu;
     if ($('#bilddrive')) $('#bilddrive').disabled = neu;   // erst speichern, dann nach Google Drive
     $('#hellinfo').textContent = neu ? 'noch nicht gespeichert' : '';
     geaendert = neu;
   };
-  felder.forEach(x => x.addEventListener('input', e => { e.stopPropagation(); malen(felder.map(y => +y.value)); }));
-  $('#hellnull').addEventListener('click', () => malen(NULL));
+  [...felder, sf].filter(Boolean).forEach(x => x.addEventListener('input', e => { e.stopPropagation(); malen(felder.map(y => +y.value)); }));
+  $('#hellnull').addEventListener('click', () => malen(NULL, 0));
 }
 
 function halbieren(w, werte) {   // beide Haelften in ein einziges Bild zeichnen: zwei Bilder uebereinander zeigen an der Naht je nach Bildschirm einen Strich
